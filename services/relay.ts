@@ -15,9 +15,8 @@ async function post<T>(path: string, body: object): Promise<T> {
 
 export const relay = {
   startPartner: (userName: string, partnerName: string, partnerPhone: string) =>
-    post<{ ok: true }>('/api/partner/start', { userName, partnerName, partnerPhone }),
-  verifyPartner: (partnerPhone: string, code: string) =>
-    post<{ token: string }>('/api/partner/verify', { partnerPhone, code }),
+    post<{ nonce: string }>('/api/partner/start', { userName, partnerName, partnerPhone }),
+  verifyPartner: (nonce: string, code: string) => post<{ token: string }>('/api/partner/verify', { nonce, code }),
   sos: (token: string) => post<{ ok: true }>('/api/sos', { token }),
 };
 

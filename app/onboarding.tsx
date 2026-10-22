@@ -87,6 +87,7 @@ function NameStep({ s, update, next, back }: StepProps) {
 function PartnerStep({ s, update, next, back }: StepProps) {
   const [code, setCode] = useState('');
   const [sentTo, setSentTo] = useState('');
+  const [nonce, setNonce] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const phone = s.partnerPhone.replace(/[\s-]/g, '');
@@ -102,12 +103,13 @@ function PartnerStep({ s, update, next, back }: StepProps) {
 
   const sendCode = () =>
     run(async () => {
-      await relay.startPartner(s.name.trim(), s.partnerName.trim(), phone);
+      const r = await relay.startPartner(s.name.trim(), s.partnerName.trim(), phone);
+      setNonce(r.nonce);
       setSentTo(phone);
     });
   const verify = () =>
     run(async () => {
-      const { token } = await relay.verifyPartner(phone, code.trim());
+      const { token } = await relay.verifyPartner(nonce, code.trim());
       update({ partnerPhone: phone, token });
       setSentTo('');
     });

@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.nfc.NfcAdapter
 import android.os.PowerManager
 import android.provider.Settings
 import expo.modules.kotlin.exception.Exceptions
@@ -14,8 +15,26 @@ class NikaoLockModule : Module() {
   private val ctx: Context
     get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
 
+  // Only a real tag tap may start a cooldown; nikao://sos from a web page or another
+  // app arrives as a plain VIEW intent and is ignored.
+  private var tagPending = false
+  private var initialChecked = false
+
   override fun definition() = ModuleDefinition {
     Name("NikaoLock")
+
+    OnNewIntent { intent ->
+      initialChecked = true
+      tagPending = intent.action == NfcAdapter.ACTION_NDEF_DISCOVERED
+    }
+
+    Function("consumeTagLaunch") {
+      if (!initialChecked) {
+        initialChecked = true
+        tagPending = appContext.currentActivity?.intent?.action == NfcAdapter.ACTION_NDEF_DISCOVERED
+      }
+      tagPending.also { tagPending = false }
+    }
 
     Function("startLock") { untilMs: Double ->
       ctx.getSharedPreferences("nikao_lock", Context.MODE_PRIVATE)

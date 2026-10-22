@@ -29,7 +29,11 @@ export default function Sos() {
     (async () => {
       const st = await store.settings();
       if (!st) return router.replace('/');
-      const r = startSession(Date.now(), st.cooldownMin, await store.session(), await store.usage(), test === '1');
+      const current = await store.session();
+      const running = !!current && current.until > Date.now();
+      // Only a tag tap (or the in-app test) may start a cooldown, not a nikao:// link from elsewhere.
+      if (!running && test !== '1' && !NikaoLock.consumeTagLaunch()) return router.replace('/');
+      const r = startSession(Date.now(), st.cooldownMin, current, await store.usage(), test === '1');
       setSettings(st);
       setSession(r.session);
       setIsNew(r.isNew);

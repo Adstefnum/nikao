@@ -28,13 +28,16 @@ export async function sendWhatsApp(phone, text) {
 }
 
 export const validPhone = (p) => typeof p === 'string' && /^\+\d{8,15}$/.test(p);
-export const cleanName = (n) => (typeof n === 'string' ? n.trim().slice(0, 40) : '');
+// Names go into messages sent from the Nikao number: letters only, so no links or lures.
+export const cleanName = (n) =>
+  typeof n === 'string' && /^[\p{L}][\p{L} '\-]{0,29}$/u.test(n.trim()) ? n.trim() : '';
+export const clientIp = (req) => String(req.headers?.['x-forwarded-for'] ?? 'unknown').split(',')[0].trim();
 
 /** POST-only JSON handler with uniform errors. */
 export const route = (fn) => async (req, res) => {
   if (req.method !== 'POST') return res.status(405).json({ error: 'POST only' });
   try {
-    const [status, body] = await fn(req.body ?? {});
+    const [status, body] = await fn(req.body ?? {}, req);
     res.status(status).json(body);
   } catch (e) {
     console.error(e);

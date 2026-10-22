@@ -3,7 +3,6 @@ package expo.modules.nikaolock
 import android.accessibilityservice.AccessibilityService
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.view.accessibility.AccessibilityEvent
 
 // Packages a cooldown never bounces: dialers/in-call UI (calling the partner,
@@ -45,11 +44,10 @@ class LockService : AccessibilityService() {
     lastBounce = now
 
     if (pkg == "com.android.systemui") performGlobalAction(GLOBAL_ACTION_BACK)
-    startActivity(
-      Intent(Intent.ACTION_VIEW, Uri.parse("nikao://sos"))
-        .setPackage(packageName)
-        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-    )
+    // Plain launch: the app reopens on the cooldown (or home redirects there).
+    packageManager.getLaunchIntentForPackage(packageName)?.let {
+      startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+    }
   }
 
   override fun onInterrupt() {}
