@@ -11,6 +11,7 @@ export default route(async ({ nonce, code }) => {
 
   const pending = JSON.parse((await redis('GET', `pending:${nonce}`)) ?? 'null');
   if (!pending) return [400, { error: 'That code has expired. Send a new one.' }];
+  if (await redis('SISMEMBER', 'stopped', pending.phone)) return [403, { error: 'This number has asked not to receive Nikao messages.' }];
   if (pending.code !== code) return [400, { error: "That code doesn't match. Check it with your partner." }];
 
   const token = randomUUID();

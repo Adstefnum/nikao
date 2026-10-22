@@ -83,3 +83,11 @@ test('STOP revokes tokens and blocks new codes; bad signature ignored', async ()
   assert.equal((await call('./api/sos.js', { token }))[0], 401);
   assert.equal((await call('./api/partner/start.js', { userName: 'Ade', partnerName: 'Tolu', partnerPhone: phone }))[0], 403);
 });
+
+test('a code pending before STOP cannot be redeemed', async () => {
+  const other = '+37069999999';
+  const [, { nonce }] = await call('./api/partner/start.js', { userName: 'Ade', partnerName: 'Tolu', partnerPhone: other });
+  const code = sent.at(-1).text.match(/\d{6}/)[0];
+  await webhook({ event: 'message.received', data: { from: '37069999999@c.us', body: 'STOP' } });
+  assert.equal((await call('./api/partner/verify.js', { nonce, code }))[0], 403);
+});

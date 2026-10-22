@@ -17,6 +17,14 @@ class NikaoLockModule : Module() {
 
   // Only a real tag tap may start a cooldown; nikao://sos from a web page or another
   // app arrives as a plain VIEW intent and is ignored.
+  // ponytail: an installed malicious app could still forge a Tag parcel; a separate
+  // non-exported activity + foreground dispatch would close that if it ever matters.
+  private fun isTagTap(intent: Intent?) =
+    intent?.action == NfcAdapter.ACTION_NDEF_DISCOVERED &&
+      intent.hasExtra(NfcAdapter.EXTRA_TAG) &&
+      intent.hasExtra(NfcAdapter.EXTRA_NDEF_MESSAGES) &&
+      intent.data?.toString() == "nikao://sos"
+
   private var tagPending = false
   private var initialChecked = false
 
@@ -25,13 +33,13 @@ class NikaoLockModule : Module() {
 
     OnNewIntent { intent ->
       initialChecked = true
-      tagPending = intent.action == NfcAdapter.ACTION_NDEF_DISCOVERED
+      tagPending = isTagTap(intent)
     }
 
     Function("consumeTagLaunch") {
       if (!initialChecked) {
         initialChecked = true
-        tagPending = appContext.currentActivity?.intent?.action == NfcAdapter.ACTION_NDEF_DISCOVERED
+        tagPending = isTagTap(appContext.currentActivity?.intent)
       }
       tagPending.also { tagPending = false }
     }
