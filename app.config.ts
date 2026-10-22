@@ -25,6 +25,7 @@ const config = ({ config }: ConfigContext): ExpoConfig => ({
     ],
   ],
   extra: {
+    eas: { projectId: 'ea05d21b-dd7b-494f-a23c-ce9283922ae3' },
     // Relay in ./relay (Vercel). Override per build with EXPO_PUBLIC_RELAY_URL.
     relayUrl: process.env.EXPO_PUBLIC_RELAY_URL ?? 'https://nikao-relay.vercel.app',
   },
