@@ -1,0 +1,4 @@
+<resources>
+  <string name="nikao_lock_label">Nikao cooldown lock</string>
+  <string name="nikao_lock_description">During a cooldown you started, Nikao brings you back to the cooldown screen whenever you leave it. It only reads which app is open, never what is on screen, and does nothing outside a cooldown.</string>
+</resources>

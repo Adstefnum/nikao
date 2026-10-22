@@ -1,0 +1,6 @@
+{
+  "name": "nikao-relay",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" }
+}
