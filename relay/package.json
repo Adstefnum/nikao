@@ -2,5 +2,12 @@
   "name": "nikao-relay",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=20" }
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "node dev.js",
+    "qr": "node qr.js",
+    "test": "node --test"
+  }
 }
