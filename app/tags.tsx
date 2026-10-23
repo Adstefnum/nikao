@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
-import { Switch, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Animated, Easing, StyleSheet, Switch, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import NfcManager, { Ndef, NfcTech } from 'react-native-nfc-manager';
-import { Body, Button, ErrorText, Screen, Title } from '@/components/ui';
-import { palette } from '@/constants/theme';
+import { Banner, Button, Card, Screen, Subtitle, Title } from '@/components/ui';
+import { fonts, palette, space } from '@/constants/theme';
 
 const SOS_URI = 'nikao://sos';
 const PACKAGE = 'com.nikao.app';
@@ -64,40 +65,106 @@ export default function Tags() {
     setPhase('idle');
   };
 
-  return (
-    <Screen>
-      <Title>Program your tags</Title>
-      <Body muted>
-        Use NTAG213, 215 or 216 cards or stickers. Put one in your wallet and stick the rest where it gets hard: by the
-        bed, the bathroom, your desk, where the phone charges. Tags work while the phone is awake and unlocked.
-      </Body>
-      {count > 0 && <Body>✓ {count} tag{count > 1 ? 's' : ''} ready this session.</Body>}
+  const pulse = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (phase !== 'waiting') return pulse.setValue(0);
+    const loop = Animated.loop(Animated.timing(pulse, { toValue: 1, duration: 1600, easing: Easing.out(Easing.quad), useNativeDriver: true }));
+    loop.start();
+    return () => loop.stop();
+  }, [phase]);
 
+  const written = phase === 'written';
+  const heroTitle = phase === 'waiting' ? 'Hold a tag to your phone' : written ? 'Tag ready' : 'Program your tags';
+  const heroText =
+    phase === 'waiting' ? 'Flat against the back, near the camera. Keep it still for a second.'
+    : written ? 'Leave this screen and tap it to check it opens your cooldown.'
+    : 'Wallet card for out and about. Stickers where it gets hard: bedside, bathroom, desk, where the phone charges.';
+
+  const footer = (
+    <>
       {phase === 'waiting' ? (
-        <>
-          <Body>Hold a tag flat against the back of your phone…</Body>
-          <Button label="Cancel" kind="secondary" onPress={cancel} />
-        </>
+        <Button label="Cancel" kind="secondary" onPress={cancel} />
       ) : (
-        <Button label={count ? 'Write another tag' : 'Write a tag'} onPress={write} />
+        <Button label={count ? 'Write another tag' : 'Write a tag'} icon="radio-outline" onPress={write} />
       )}
-      <ErrorText>{error}</ErrorText>
+      {onboarding ? (
+        <Button label="Try a 30-second test run" kind="ghost" onPress={() => router.replace('/sos?test=1')} />
+      ) : (
+        <Button label="Done" kind="ghost" onPress={() => router.replace('/')} />
+      )}
+    </>
+  );
 
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-        <Switch value={lock} onValueChange={setLock} trackColor={{ true: palette.honey }} />
-        <View style={{ flex: 1 }}>
-          <Body>Lock tags after writing</Body>
-          <Body muted>Permanent. Stops anyone rewriting them. Leave off while testing.</Body>
+  return (
+    <Screen footer={footer}>
+      <View style={st.hero}>
+        <View style={st.stage}>
+          {[0, 0.5].map((offset) => (
+            <Animated.View
+              key={offset}
+              pointerEvents="none"
+              style={[
+                st.wave,
+                {
+                  opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [phase === 'waiting' ? 0.6 - offset : 0, 0] }),
+                  transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [1 + offset * 0.3, 1.9] }) }],
+                },
+              ]}
+            />
+          ))}
+          <View style={[st.disc, written && { backgroundColor: palette.success }]}>
+            <Ionicons name={written ? 'checkmark' : 'radio-outline'} size={44} color={palette.onGold} />
+          </View>
         </View>
+        <Title center>{heroTitle}</Title>
+        <Subtitle center>{heroText}</Subtitle>
+        {count > 0 && (
+          <Text style={st.count}>
+            {count} tag{count > 1 ? 's' : ''} ready
+          </Text>
+        )}
       </View>
 
-      <View style={{ gap: 12, marginTop: 'auto' }}>
-        {phase === 'written' && <Body muted>Leave this screen, then tap the tag to check it opens your cooldown.</Body>}
-        {onboarding ? (
-          <Button label="Do a 30-second test run" kind="secondary" onPress={() => router.replace('/sos?test=1')} />
-        ) : null}
-        <Button label="Done" kind={onboarding ? 'secondary' : 'primary'} onPress={() => router.replace('/')} />
-      </View>
+      <Banner kind="error">{error}</Banner>
+
+      <Card>
+        <View style={st.lockRow}>
+          <Ionicons name="lock-closed-outline" size={20} color={palette.gold} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={st.lockTitle}>Lock tags after writing</Text>
+            <Text style={st.lockDetail}>Permanent. Stops anyone rewriting them. Leave off while testing.</Text>
+          </View>
+          <Switch
+            value={lock}
+            onValueChange={setLock}
+            trackColor={{ true: palette.gold, false: palette.cardRaised }}
+            thumbColor={palette.text}
+            accessibilityLabel="Lock tags after writing"
+          />
+        </View>
+      </Card>
+      <Text style={st.hint}>Use NTAG213, 215 or 216 cards or stickers. Tags work while the phone is awake and unlocked.</Text>
     </Screen>
   );
 }
+
+const st = StyleSheet.create({
+  hero: { alignItems: 'center', gap: space.md, paddingTop: space.xxl, paddingBottom: space.lg },
+  stage: { width: 200, height: 200, alignItems: 'center', justifyContent: 'center', marginBottom: space.lg },
+  wave: { position: 'absolute', width: 120, height: 120, borderRadius: 60, borderWidth: 2, borderColor: palette.gold },
+  disc: {
+    width: 120,
+    height: 120,
+    borderRadius: 60,
+    backgroundColor: palette.gold,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 8,
+    borderColor: palette.goldGlow,
+  },
+  count: { fontFamily: fonts.semibold, fontSize: 14, color: palette.success },
+  lockRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg },
+  lockTitle: { fontFamily: fonts.semibold, fontSize: 16, color: palette.text },
+  lockDetail: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 18, color: palette.textSecondary },
+  hint: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 19, color: palette.textMuted, textAlign: 'center' },
+});

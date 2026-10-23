@@ -1,19 +1,21 @@
-import { useEffect, useState } from 'react';
-import { AppState, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Animated, AppState, Easing, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as FileSystem from 'expo-file-system/legacy';
+import { Ionicons } from '@expo/vector-icons';
 import {
   RecordingPresets,
   requestRecordingPermissionsAsync,
   setAudioModeAsync,
   useAudioPlayer,
+  useAudioPlayerStatus,
   useAudioRecorder,
   useAudioRecorderState,
 } from 'expo-audio';
 import NikaoLock from '@/modules/nikao-lock';
-import { Body, Button, ErrorText, Input, Screen, Title } from '@/components/ui';
+import { Banner, Button, Choice, Eyebrow, Field, Screen, Subtitle, Title } from '@/components/ui';
 import { CONFESSIONS } from '@/constants/confessions';
-import { fonts, palette } from '@/constants/theme';
+import { fonts, palette, radius, space } from '@/constants/theme';
 import { relay } from '@/services/relay';
 import { Settings, store } from '@/services/store';
 
@@ -28,6 +30,11 @@ const EMPTY: Settings = {
   voiceUri: null,
   confessionIds: CONFESSIONS.map((c) => c.id),
   cooldownMin: 15,
+};
+
+const mmss = (ms: number) => {
+  const t = Math.floor(ms / 1000);
+  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
 };
 
 export default function Onboarding() {
@@ -45,8 +52,9 @@ export default function Onboarding() {
     await store.saveSettings(s);
     router.replace(params.step ? '/' : '/tags?onboarding=1');
   };
-  const back = step > 0 ? () => setStep(step - 1) : undefined;
-  const props = { s, update, next, back };
+  const back = step > 0 ? () => setStep(step - 1) : router.canGoBack() ? () => router.back() : undefined;
+  const header = <Progress step={step} back={back} />;
+  const props = { s, update, next, header };
 
   switch (STEPS[step]) {
     case 'name': return <NameStep {...props} />;
@@ -58,33 +66,57 @@ export default function Onboarding() {
   }
 }
 
-type StepProps = { s: Settings; update: (p: Partial<Settings>) => void; next: () => void; back?: () => void };
+type StepProps = { s: Settings; update: (p: Partial<Settings>) => void; next: () => void; header: React.ReactNode };
 
-function Nav({ next, back, canNext = true, label = 'Next' }: Pick<StepProps, 'next' | 'back'> & { canNext?: boolean; label?: string }) {
+function Progress({ step, back }: { step: number; back?: () => void }) {
   return (
-    <View style={{ gap: 12, marginTop: 'auto' }}>
-      <Button label={label} onPress={next} disabled={!canNext} />
-      {back && <Button label="Back" kind="secondary" onPress={back} />}
+    <View style={st.progressWrap}>
+      <Pressable
+        onPress={back}
+        disabled={!back}
+        hitSlop={12}
+        accessibilityRole="button"
+        accessibilityLabel="Back"
+        style={[st.backBtn, !back && { opacity: 0 }]}
+      >
+        <Ionicons name="chevron-back" size={22} color={palette.text} />
+      </Pressable>
+      <View style={st.segments} accessibilityLabel={`Step ${step + 1} of ${STEPS.length}`}>
+        {STEPS.map((_, i) => (
+          <View key={i} style={[st.segment, i <= step && st.segmentOn]} />
+        ))}
+      </View>
+      <View style={st.backBtn} />
     </View>
   );
 }
 
-function NameStep({ s, update, next, back }: StepProps) {
+function NameStep({ s, update, next, header }: StepProps) {
   return (
-    <Screen>
-      <Title>Nikao</Title>
-      <Body>
-        νικάω, "to overcome." When the urge hits, you tap a tag. Nothing to decide, nothing to remember. You set it
-        all up now, while you're calm.
-      </Body>
-      <Body muted>What's your first name? Your partner will see it.</Body>
-      <Input value={s.name} onChangeText={(name) => update({ name })} placeholder="First name" autoFocus />
-      <Nav next={next} back={back} canNext={!!s.name.trim()} />
+    <Screen header={header} footer={<Button label="Continue" onPress={next} disabled={!s.name.trim()} />}>
+      <View style={st.wordmarkWrap}>
+        <Text style={st.wordmark}>νικάω</Text>
+        <Eyebrow>to overcome · 1 John 5:4</Eyebrow>
+      </View>
+      <Title>When it hits, just tap.</Title>
+      <Subtitle>
+        No decisions in the moment. Tap a Nikao tag and your phone locks into a cooldown, your partner hears from you,
+        and you hear your own voice. You set it all up now, while you're calm.
+      </Subtitle>
+      <Field
+        label="Your first name"
+        value={s.name}
+        onChangeText={(name) => update({ name })}
+        placeholder="e.g. Stephen"
+        autoCapitalize="words"
+        returnKeyType="next"
+        onSubmitEditing={() => s.name.trim() && next()}
+      />
     </Screen>
   );
 }
 
-function PartnerStep({ s, update, next, back }: StepProps) {
+function PartnerStep({ s, update, next, header }: StepProps) {
   const [code, setCode] = useState('');
   const [sentTo, setSentTo] = useState('');
   const [nonce, setNonce] = useState('');
@@ -114,44 +146,82 @@ function PartnerStep({ s, update, next, back }: StepProps) {
       setSentTo('');
     });
 
+  const footer = verified ? (
+    <Button label="Continue" onPress={next} />
+  ) : sentTo ? (
+    <>
+      <Button label="Confirm code" onPress={verify} loading={busy} disabled={code.trim().length !== 6} />
+      <Button label="Send a new code" kind="ghost" onPress={sendCode} disabled={busy} />
+    </>
+  ) : (
+    <Button label="Send them a code" icon="logo-whatsapp" onPress={sendCode} loading={busy} disabled={!phoneOk || !s.partnerName.trim()} />
+  );
+
   return (
-    <Screen>
-      <Title>Your accountability partner</Title>
-      <Body>
-        When you tap a tag, they get a WhatsApp message straight away: "{s.name || 'You'} is having a rough moment.
-        Please call them if you can." No confirmation step, ever.
-      </Body>
-      <Body muted>Talk to them first. They agree once, now, by giving you the code we send them.</Body>
-      <Input value={s.partnerName} onChangeText={(partnerName) => update({ partnerName })} placeholder="Their name" />
-      <Input
-        value={s.partnerPhone}
-        onChangeText={(partnerPhone) => update({ partnerPhone, token: '' })}
-        placeholder="WhatsApp number, e.g. +370 612 34567"
-        keyboardType="phone-pad"
-      />
+    <Screen header={header} footer={footer}>
+      <Title>Who's in your corner?</Title>
+      <Subtitle>
+        Like a sponsor. When you tap, they get this on WhatsApp straight away, with nothing for you to confirm:
+      </Subtitle>
+      <View style={st.bubble}>
+        <Text style={st.bubbleText}>
+          {s.name.trim() || 'You'} is having a rough moment. Please call them if you can. — Nikao
+        </Text>
+        <Text style={st.bubbleTime}>now ✓✓</Text>
+      </View>
+
       {verified ? (
-        <Body>✓ {s.partnerName} has agreed.</Body>
+        <Banner kind="success">{s.partnerName} has agreed to be your partner.</Banner>
       ) : sentTo ? (
         <>
-          <Body muted>Code sent to {sentTo} on WhatsApp. Ask {s.partnerName} for it.</Body>
-          <Input value={code} onChangeText={setCode} placeholder="6-digit code" keyboardType="number-pad" maxLength={6} />
-          <Button label="Confirm code" onPress={verify} disabled={busy || code.trim().length !== 6} />
-          <Button label="Send again" kind="secondary" onPress={sendCode} disabled={busy} />
+          <Banner kind="info" icon="chatbubble-ellipses">
+            We sent a code to {s.partnerName} on WhatsApp. Ask them for it. That's how they say yes.
+          </Banner>
+          <Field
+            label="6-digit code"
+            value={code}
+            onChangeText={setCode}
+            placeholder="000000"
+            keyboardType="number-pad"
+            maxLength={6}
+            autoFocus
+          />
         </>
       ) : (
-        <Button label="Send them a code" onPress={sendCode} disabled={busy || !phoneOk || !s.partnerName.trim()} />
+        <>
+          <Field label="Their name" value={s.partnerName} onChangeText={(partnerName) => update({ partnerName })} placeholder="e.g. Tolu" autoCapitalize="words" />
+          <Field
+            label="Their WhatsApp number"
+            value={s.partnerPhone}
+            onChangeText={(partnerPhone) => update({ partnerPhone, token: '' })}
+            placeholder="+370 612 34567"
+            keyboardType="phone-pad"
+            error={s.partnerPhone && !phoneOk ? 'Include the country code, e.g. +370…' : undefined}
+          />
+          <Subtitle>Talk to them first. They'll get a code to give you, which is how they agree.</Subtitle>
+        </>
       )}
-      <ErrorText>{error}</ErrorText>
-      <Nav next={next} back={back} canNext={verified} />
+      <Banner kind="error">{error}</Banner>
     </Screen>
   );
 }
 
-function VoiceStep({ s, update, next, back }: StepProps) {
+function VoiceStep({ s, update, next, header }: StepProps) {
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const rec = useAudioRecorderState(recorder, 250);
   const player = useAudioPlayer(s.voiceUri);
+  const playing = useAudioPlayerStatus(player).playing;
   const [error, setError] = useState('');
+
+  const pulse = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!rec.isRecording) return pulse.setValue(0);
+    const loop = Animated.loop(
+      Animated.timing(pulse, { toValue: 1, duration: 1400, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [rec.isRecording]);
 
   const start = async () => {
     setError('');
@@ -176,78 +246,86 @@ function VoiceStep({ s, update, next, back }: StepProps) {
     if (rec.isRecording && rec.durationMillis >= MAX_VOICE_MS) stop();
   }, [rec.durationMillis]);
 
-  const secs = Math.floor(rec.durationMillis / 1000);
+  const togglePlay = () => {
+    if (playing) return player.pause();
+    player.seekTo(0);
+    player.play();
+  };
+
   return (
-    <Screen>
-      <Title>A message from you, to you</Title>
-      <Body>
-        Record what you need to hear in that moment: why you made this commitment, who you are, what you'll lose. It
-        plays automatically every time you tap.
-      </Body>
-      <Body muted>Up to 2 minutes.</Body>
-      {rec.isRecording ? (
-        <Button label={`Stop  ·  ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`} onPress={stop} />
-      ) : (
-        <Button label={s.voiceUri ? 'Record again' : 'Start recording'} onPress={start} kind={s.voiceUri ? 'secondary' : 'primary'} />
-      )}
+    <Screen header={header} footer={<Button label="Continue" onPress={next} disabled={!s.voiceUri || rec.isRecording} />}>
+      <Title>A message from you, to you.</Title>
+      <Subtitle>
+        Record what you'll need to hear in that moment: why you made this commitment, who you are, what's at stake. It
+        plays every time you tap.
+      </Subtitle>
+
+      <View style={st.recordArea}>
+        <View style={st.recordStage}>
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              st.recordPulse,
+              {
+                opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.5, 0] }),
+                transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.6] }) }],
+              },
+            ]}
+          />
+          <Pressable
+            onPress={rec.isRecording ? stop : start}
+            accessibilityRole="button"
+            accessibilityLabel={rec.isRecording ? 'Stop recording' : s.voiceUri ? 'Record again' : 'Start recording'}
+            style={({ pressed }) => [st.recordBtn, rec.isRecording && st.recordBtnOn, pressed && { transform: [{ scale: 0.96 }] }]}
+          >
+            {rec.isRecording ? <View style={st.stopSquare} /> : <Ionicons name="mic" size={40} color={palette.onGold} />}
+          </Pressable>
+        </View>
+        <Text style={st.recordTime}>{rec.isRecording ? mmss(rec.durationMillis) : s.voiceUri ? 'Recorded' : 'Tap to record'}</Text>
+        <Text style={st.recordHint}>{rec.isRecording ? 'Tap to stop · up to 2 minutes' : s.voiceUri ? 'Tap the mic to record again' : 'Up to 2 minutes'}</Text>
+      </View>
+
       {s.voiceUri && !rec.isRecording && (
-        <Button label="Listen back" kind="secondary" onPress={() => { player.seekTo(0); player.play(); }} />
+        <Button label={playing ? 'Pause' : 'Listen back'} icon={playing ? 'pause' : 'play'} kind="secondary" onPress={togglePlay} />
       )}
-      <ErrorText>{error}</ErrorText>
-      <Nav next={next} back={back} canNext={!!s.voiceUri && !rec.isRecording} />
+      <Banner kind="error">{error}</Banner>
     </Screen>
   );
 }
 
-function ConfessionsStep({ s, update, next, back }: StepProps) {
+function ConfessionsStep({ s, update, next, header }: StepProps) {
   const toggle = (id: string) =>
     update({
       confessionIds: s.confessionIds.includes(id) ? s.confessionIds.filter((x) => x !== id) : [...s.confessionIds, id],
     });
   return (
-    <Screen>
-      <Title>Who you are</Title>
-      <Body muted>These rotate on your cooldown screen. Keep the ones that speak to you.</Body>
-      {CONFESSIONS.map((c) => {
-        const on = s.confessionIds.includes(c.id);
-        return (
-          <Pressable
-            key={c.id}
-            onPress={() => toggle(c.id)}
-            accessibilityRole="checkbox"
-            accessibilityState={{ checked: on }}
-            style={[st.card, on && st.cardOn]}
-          >
-            <Text style={st.ref}>{on ? '✓ ' : ''}{c.ref}</Text>
-            <Text style={st.confession}>{c.confession}</Text>
-          </Pressable>
-        );
-      })}
-      <Nav next={next} back={back} canNext={s.confessionIds.length > 0} />
+    <Screen header={header} footer={<Button label={`Continue · ${s.confessionIds.length} chosen`} onPress={next} disabled={!s.confessionIds.length} />}>
+      <Title>Remember who you are.</Title>
+      <Subtitle>These rotate on your cooldown screen. Keep the ones that speak to you.</Subtitle>
+      {CONFESSIONS.map((c) => (
+        <Choice key={c.id} multi selected={s.confessionIds.includes(c.id)} onPress={() => toggle(c.id)} title={c.confession} detail={c.ref} />
+      ))}
     </Screen>
   );
 }
 
-function LengthStep({ s, update, next, back }: StepProps) {
+const LENGTHS = [
+  { min: 10, detail: 'A short reset' },
+  { min: 15, detail: 'Recommended. Most urges peak and pass within this' },
+  { min: 20, detail: 'For the hardest nights' },
+];
+
+function LengthStep({ s, update, next, header }: StepProps) {
   return (
-    <Screen>
-      <Title>How long is the cooldown?</Title>
-      <Body muted>
-        You can't leave the cooldown screen until it ends, except to call your partner or emergency services. Locking
-        is capped at 60 minutes a day.
-      </Body>
-      {[10, 15, 20].map((m) => (
-        <Pressable
-          key={m}
-          onPress={() => update({ cooldownMin: m })}
-          accessibilityRole="radio"
-          accessibilityState={{ selected: s.cooldownMin === m }}
-          style={[st.card, s.cooldownMin === m && st.cardOn]}
-        >
-          <Text style={st.confession}>{m} minutes{m === 15 ? ' (recommended)' : ''}</Text>
-        </Pressable>
+    <Screen header={header} footer={<Button label="Continue" onPress={next} />}>
+      <Title>How long should it hold you?</Title>
+      <Subtitle>Once it starts, you can't leave the cooldown until the timer ends.</Subtitle>
+      {LENGTHS.map(({ min, detail }) => (
+        <Choice key={min} selected={s.cooldownMin === min} onPress={() => update({ cooldownMin: min })} title={`${min} minutes`} detail={detail} />
       ))}
-      <Nav next={next} back={back} />
+      <Banner kind="info" icon="shield-checkmark">
+        Calling your partner and emergency services always works. Locking is capped at 60 minutes a day.
+      </Banner>
     </Screen>
   );
 }
@@ -267,7 +345,7 @@ const OEM_BATTERY_TIP: Record<string, string> = {
   vivo: 'Settings → Battery → Background power consumption → Nikao → allow.',
 };
 
-function PermissionsStep({ next, back }: StepProps) {
+function PermissionsStep({ next, header }: StepProps) {
   const check = () => ({ service: NikaoLock.isServiceEnabled(), battery: NikaoLock.isBatteryUnrestricted() });
   const [ok, setOk] = useState(check);
   useEffect(() => {
@@ -279,50 +357,116 @@ function PermissionsStep({ next, back }: StepProps) {
   const oemTip = OEM_BATTERY_TIP[brand];
 
   return (
-    <Screen>
-      <Title>Turn on the lock</Title>
-      <Body>
-        This is what stops you leaving the cooldown. Nikao only sees which app is open, never what's on screen, and does
+    <Screen header={header} footer={<Button label="Finish setup" onPress={next} disabled={!ok.service || !ok.battery} />}>
+      <Title>Turn on the lock.</Title>
+      <Subtitle>
+        This is what keeps you in the cooldown. Nikao only sees which app is open, never what's on screen, and does
         nothing outside a cooldown.
-      </Body>
-      {ok.service ? (
-        <Body>✓ The lock is on.</Body>
-      ) : (
-        <>
-          {restricted && (
-            <>
-              <Body muted>
-                1. Open App info, tap ⋮ in the top-right corner, then "Allow restricted settings". (If you don't see it, skip to step 2.)
-              </Body>
-              <Button label="Open App info" kind="secondary" onPress={() => NikaoLock.openAppInfo()} />
-            </>
-          )}
-          <Body muted>{restricted ? '2. ' : ''}Find "Nikao cooldown lock" (sometimes under "Installed apps") and switch it on.</Body>
-          <Button label="Open Accessibility settings" onPress={() => NikaoLock.openAccessibilitySettings()} />
-        </>
-      )}
+      </Subtitle>
 
-      <Title>Keep it running</Title>
-      <Body muted>Battery savers can quietly switch the lock off. Let Nikao run in the background.</Body>
-      {ok.battery ? (
-        <Body>✓ Battery won't stop it.</Body>
-      ) : (
+      <StepCard
+        n={1}
+        done={ok.service}
+        title="Cooldown lock"
+        detail={
+          restricted
+            ? 'First open App info, tap ⋮ (top right) → "Allow restricted settings". Then in Accessibility, switch on "Nikao cooldown lock".'
+            : 'In Accessibility, switch on "Nikao cooldown lock". It may be under "Installed apps".'
+        }
+      >
+        {restricted && <Button label="Open App info" kind="secondary" onPress={() => NikaoLock.openAppInfo()} />}
+        <Button label="Open Accessibility" onPress={() => NikaoLock.openAccessibilitySettings()} />
+      </StepCard>
+
+      <StepCard n={2} done={ok.battery} title="Keep it running" detail="Battery savers can quietly switch the lock off. Let Nikao run in the background.">
         <Button label="Allow background running" onPress={() => NikaoLock.requestBatteryUnrestricted()} />
-      )}
+      </StepCard>
+
       {oemTip && (
-        <>
-          <Body muted>Your phone has one more battery setting: {oemTip}</Body>
+        <StepCard n={3} title={`One more for ${brand[0].toUpperCase()}${brand.slice(1)}`} detail={oemTip} optional>
           <Button label="Open App info" kind="secondary" onPress={() => NikaoLock.openAppInfo()} />
-        </>
+        </StepCard>
       )}
-      <Nav next={next} back={back} canNext={ok.service && ok.battery} label="Finish" />
     </Screen>
   );
 }
 
+function StepCard({
+  n,
+  done,
+  title,
+  detail,
+  optional,
+  children,
+}: {
+  n: number;
+  done?: boolean;
+  title: string;
+  detail: string;
+  optional?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <View style={[st.stepCard, done && { borderColor: 'rgba(127, 191, 142, 0.35)' }]}>
+      <View style={st.stepHead}>
+        <View style={[st.stepNum, done && { backgroundColor: palette.success }]}>
+          {done ? <Ionicons name="checkmark" size={16} color={palette.onGold} /> : <Text style={st.stepNumText}>{n}</Text>}
+        </View>
+        <Text style={st.stepTitle}>{title}</Text>
+        {optional && <Text style={st.stepTag}>Recommended</Text>}
+      </View>
+      {done ? <Text style={[st.stepDetail, { color: palette.success }]}>Done</Text> : (
+        <>
+          <Text style={st.stepDetail}>{detail}</Text>
+          <View style={{ gap: space.sm }}>{children}</View>
+        </>
+      )}
+    </View>
+  );
+}
+
 const st = StyleSheet.create({
-  card: { backgroundColor: palette.card, borderWidth: 1, borderColor: palette.cardBorder, borderRadius: 14, padding: 16, gap: 4 },
-  cardOn: { borderColor: palette.honey, backgroundColor: palette.honeySoft },
-  ref: { fontFamily: fonts.sansBold, fontSize: 14, color: palette.honey },
-  confession: { fontFamily: fonts.sans, fontSize: 16, lineHeight: 22, color: palette.text },
+  progressWrap: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.lg, paddingTop: space.sm, gap: space.md },
+  backBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  segments: { flex: 1, flexDirection: 'row', gap: 6 },
+  segment: { flex: 1, height: 4, borderRadius: 2, backgroundColor: palette.cardRaised },
+  segmentOn: { backgroundColor: palette.gold },
+  wordmarkWrap: { gap: space.sm, marginTop: space.xxl, marginBottom: space.lg },
+  wordmark: { fontFamily: fonts.serifItalic, fontSize: 44, lineHeight: 60, color: palette.gold },
+  bubble: {
+    alignSelf: 'flex-start',
+    maxWidth: '88%',
+    backgroundColor: '#1F3A2C',
+    borderRadius: radius.lg,
+    borderTopLeftRadius: 6,
+    paddingHorizontal: space.lg,
+    paddingVertical: space.md,
+    gap: space.xs,
+  },
+  bubbleText: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 21, color: '#E9F5EC' },
+  bubbleTime: { alignSelf: 'flex-end', fontFamily: fonts.regular, fontSize: 11, color: '#8FB9A0' },
+  recordArea: { alignItems: 'center', gap: space.sm, paddingVertical: space.xxl },
+  recordStage: { width: 160, height: 160, alignItems: 'center', justifyContent: 'center', marginBottom: space.md },
+  recordPulse: { position: 'absolute', width: 120, height: 120, borderRadius: 60, backgroundColor: palette.error },
+  recordBtn: {
+    width: 120,
+    height: 120,
+    borderRadius: 60,
+    backgroundColor: palette.gold,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 6,
+    borderColor: palette.goldGlow,
+  },
+  recordBtnOn: { backgroundColor: palette.error, borderColor: palette.errorSoft },
+  stopSquare: { width: 32, height: 32, borderRadius: 6, backgroundColor: '#fff' },
+  recordTime: { fontFamily: fonts.semibold, fontSize: 22, color: palette.text, fontVariant: ['tabular-nums'], letterSpacing: -0.4 },
+  recordHint: { fontFamily: fonts.regular, fontSize: 14, color: palette.textSecondary },
+  stepCard: { backgroundColor: palette.card, borderRadius: radius.lg, borderWidth: 1, borderColor: palette.border, padding: space.lg, gap: space.md },
+  stepHead: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  stepNum: { width: 28, height: 28, borderRadius: 14, backgroundColor: palette.goldSoft, alignItems: 'center', justifyContent: 'center' },
+  stepNumText: { fontFamily: fonts.bold, fontSize: 14, color: palette.gold },
+  stepTitle: { flex: 1, fontFamily: fonts.semibold, fontSize: 17, color: palette.text, letterSpacing: -0.3 },
+  stepTag: { fontFamily: fonts.medium, fontSize: 12, color: palette.textSecondary },
+  stepDetail: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 21, color: palette.textSecondary },
 });

@@ -4,15 +4,18 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { useKeepAwake } from 'expo-keep-awake';
+import { Ionicons } from '@expo/vector-icons';
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import NikaoLock from '@/modules/nikao-lock';
 import { CONFESSIONS } from '@/constants/confessions';
-import { fonts, palette } from '@/constants/theme';
+import { fonts, palette, radius, space } from '@/constants/theme';
 import { alertPartner } from '@/services/relay';
 import { Session, startSession } from '@/services/session';
 import { Settings, store } from '@/services/store';
 
 const ROTATE_MS = 20_000;
+const INHALE_MS = 4000;
+const EXHALE_MS = 6000;
 
 /** The one preset: lock, alert partner, play your voice, show who you are. */
 export default function Sos() {
@@ -74,16 +77,26 @@ export default function Sos() {
     setAudioModeAsync({ playsInSilentMode: true }).finally(() => player.play());
   }, [isNew, status.isLoaded]);
 
+  // Breathing: 4s in, 6s out. The label follows the same clock as the ring.
   const breath = useRef(new Animated.Value(0)).current;
+  const breathStart = useRef(Date.now()).current;
   useEffect(() => {
     const ease = Easing.inOut(Easing.sin);
     Animated.loop(
       Animated.sequence([
-        Animated.timing(breath, { toValue: 1, duration: 4000, easing: ease, useNativeDriver: true }),
-        Animated.timing(breath, { toValue: 0, duration: 6000, easing: ease, useNativeDriver: true }),
+        Animated.timing(breath, { toValue: 1, duration: INHALE_MS, easing: ease, useNativeDriver: true }),
+        Animated.timing(breath, { toValue: 0, duration: EXHALE_MS, easing: ease, useNativeDriver: true }),
       ]),
     ).start();
   }, []);
+  const inhaling = (now - breathStart) % (INHALE_MS + EXHALE_MS) < INHALE_MS;
+
+  // Soft crossfade between confessions.
+  const fade = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    fade.setValue(0);
+    Animated.timing(fade, { toValue: 1, duration: 900, useNativeDriver: true }).start();
+  }, [idx]);
 
   if (!settings || !session) return <View style={s.screen} />;
 
@@ -91,72 +104,191 @@ export default function Sos() {
   const c = chosen[idx % chosen.length] ?? CONFESSIONS[0];
   const left = Math.max(0, Math.ceil((session.until - now) / 1000));
   const clock = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+  const partner = settings.partnerName;
+
+  if (done) {
+    return (
+      <SafeAreaView style={[s.screen, s.doneScreen]}>
+        <StatusBar style="light" />
+        <View style={s.doneBadge}>
+          <Ionicons name="checkmark" size={44} color={palette.onGold} />
+        </View>
+        <Text style={s.doneTitle}>You overcame.</Text>
+        <Text style={s.doneText}>That wave passed. They always do.</Text>
+        <Text style={s.doneVerse}>"Whatsoever is born of God overcometh the world." — 1 John 5:4</Text>
+        <View style={{ alignSelf: 'stretch', marginTop: 'auto' }}>
+          <Action label="Done" icon="arrow-forward" primary onPress={() => router.replace('/')} />
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  const chip =
+    session.test ? { icon: 'flask' as const, color: palette.textSecondary, text: `Test run · ${partner} wasn't messaged` }
+    : alert === 'sent' ? { icon: 'checkmark-circle' as const, color: palette.success, text: `${partner} knows. Expect a call.` }
+    : alert === 'failed' ? { icon: 'alert-circle' as const, color: palette.error, text: `Couldn't reach ${partner}. Call them.` }
+    : alert === 'sending' ? { icon: 'paper-plane' as const, color: palette.gold, text: `Letting ${partner} know…` }
+    : null;
 
   return (
     <SafeAreaView style={s.screen}>
       <StatusBar style="light" />
-      <Text style={s.clock} accessibilityLabel={done ? 'Cooldown finished' : `${clock} left`}>
-        {done ? 'You overcame.' : clock}
-      </Text>
-      {session.test && <Text style={s.muted}>Test run. {settings.partnerName} was not messaged.</Text>}
-      {!session.enforced && !done && <Text style={s.muted}>Today's lock limit is used up, but stay with it.</Text>}
+      <View style={s.top}>
+        {chip && (
+          <View style={s.chip} accessibilityLiveRegion="polite">
+            <Ionicons name={chip.icon} size={16} color={chip.color} />
+            <Text style={[s.chipText, { color: chip.color }]}>{chip.text}</Text>
+          </View>
+        )}
+        {!session.enforced && <Text style={s.note}>Today's lock limit is used up, but stay with it.</Text>}
+      </View>
 
-      <View style={s.center}>
+      <View style={s.stage}>
+        <View style={s.dotRing} />
         <Animated.View
-          style={[s.circle, { transform: [{ scale: breath.interpolate({ inputRange: [0, 1], outputRange: [0.7, 1.15] }) }] }]}
+          style={[
+            s.glow,
+            {
+              opacity: breath.interpolate({ inputRange: [0, 1], outputRange: [0.35, 0.9] }),
+              transform: [{ scale: breath.interpolate({ inputRange: [0, 1], outputRange: [0.62, 1] }) }],
+            },
+          ]}
         />
+        <View style={s.core} accessibilityLabel={`${clock} left`}>
+          <Text style={s.clock}>{clock}</Text>
+          <Text style={s.breathLabel}>{inhaling ? 'Breathe in' : 'Breathe out'}</Text>
+        </View>
+      </View>
+
+      <Animated.View style={[s.scripture, { opacity: fade }]}>
         <Text style={s.ref}>{c.ref}</Text>
         <Text style={s.confession}>{c.confession}</Text>
         <Text style={s.verse}>{c.verse}</Text>
-      </View>
-
-      {alert && (
-        <Text style={s.muted}>
-          {alert === 'sending' && `Letting ${settings.partnerName} know…`}
-          {alert === 'sent' && `✓ ${settings.partnerName} knows. Expect a call.`}
-          {alert === 'failed' && `Couldn't reach ${settings.partnerName}. Call them.`}
-        </Text>
-      )}
+      </Animated.View>
 
       <View style={s.actions}>
-        {done ? (
-          <Btn label="Done" primary onPress={() => router.replace('/')} />
-        ) : (
-          <Btn label={`Call ${settings.partnerName}`} primary onPress={() => Linking.openURL(`tel:${settings.partnerPhone}`)} />
-        )}
+        <Action label={`Call ${partner}`} icon="call" primary onPress={() => Linking.openURL(`tel:${settings.partnerPhone}`)} />
         <View style={s.row}>
-          <Btn label="Play my message" onPress={() => { player.seekTo(0); player.play(); }} />
-          <Btn label="Emergency 112" onPress={() => Linking.openURL('tel:112')} />
+          <Action
+            label={status.playing ? 'Pause' : 'My message'}
+            icon={status.playing ? 'pause' : 'play'}
+            onPress={() => {
+              if (status.playing) return player.pause();
+              player.seekTo(0);
+              player.play();
+            }}
+          />
+          <Action label="Emergency" icon="medical" danger onPress={() => Linking.openURL('tel:112')} />
         </View>
       </View>
     </SafeAreaView>
   );
 }
 
-function Btn({ label, onPress, primary }: { label: string; onPress: () => void; primary?: boolean }) {
+function Action({
+  label,
+  icon,
+  onPress,
+  primary,
+  danger,
+}: {
+  label: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  onPress: () => void;
+  primary?: boolean;
+  danger?: boolean;
+}) {
+  const fg = primary ? palette.onGold : danger ? palette.error : palette.text;
   return (
     <Pressable
       accessibilityRole="button"
       onPress={onPress}
-      style={({ pressed }) => [s.btn, primary && s.btnPrimary, pressed && { opacity: 0.7 }, !primary && { flex: 1 }]}
+      style={({ pressed }) => [s.btn, primary ? s.btnPrimary : { flex: 1 }, pressed && { transform: [{ scale: 0.98 }], opacity: 0.85 }]}
     >
-      <Text style={[s.btnText, primary && { color: '#fff' }]}>{label}</Text>
+      <Ionicons name={icon} size={20} color={fg} />
+      <Text style={[s.btnText, { color: fg }]}>{label}</Text>
     </Pressable>
   );
 }
 
+const RING = 280;
+const CORE = 168;
+
 const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: palette.night, padding: 24, gap: 8 },
-  clock: { fontFamily: fonts.serif, fontSize: 44, color: palette.nightText, textAlign: 'center', marginTop: 16 },
-  muted: { fontFamily: fonts.sans, fontSize: 14, color: palette.nightMuted, textAlign: 'center' },
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 14 },
-  circle: { position: 'absolute', width: 260, height: 260, borderRadius: 130, backgroundColor: 'rgba(212, 148, 58, 0.14)' },
-  ref: { fontFamily: fonts.sansBold, fontSize: 14, letterSpacing: 1, color: palette.honey, textTransform: 'uppercase' },
-  confession: { fontFamily: fonts.serif, fontSize: 26, lineHeight: 36, color: palette.nightText, textAlign: 'center' },
-  verse: { fontFamily: fonts.serifItalic, fontSize: 15, lineHeight: 23, color: palette.nightMuted, textAlign: 'center' },
-  actions: { gap: 12, marginTop: 12 },
-  row: { flexDirection: 'row', gap: 12 },
-  btn: { borderRadius: 14, paddingVertical: 16, paddingHorizontal: 12, alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.08)' },
-  btnPrimary: { backgroundColor: palette.honey },
-  btnText: { fontFamily: fonts.sansBold, fontSize: 16, color: palette.nightText },
+  screen: { flex: 1, backgroundColor: palette.bg, paddingHorizontal: space.xl, paddingBottom: space.lg },
+  top: { alignItems: 'center', gap: space.sm, paddingTop: space.lg, minHeight: 56 },
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    backgroundColor: palette.card,
+    borderWidth: 1,
+    borderColor: palette.border,
+    borderRadius: radius.pill,
+    paddingHorizontal: space.lg,
+    paddingVertical: space.sm,
+  },
+  chipText: { fontFamily: fonts.medium, fontSize: 13 },
+  note: { fontFamily: fonts.regular, fontSize: 13, color: palette.textMuted },
+  stage: { height: RING + space.xl, alignItems: 'center', justifyContent: 'center' },
+  dotRing: {
+    position: 'absolute',
+    width: RING,
+    height: RING,
+    borderRadius: RING / 2,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(230, 177, 90, 0.22)',
+  },
+  glow: { position: 'absolute', width: RING - 16, height: RING - 16, borderRadius: (RING - 16) / 2, backgroundColor: palette.goldSoft },
+  core: {
+    width: CORE,
+    height: CORE,
+    borderRadius: CORE / 2,
+    backgroundColor: palette.card,
+    borderWidth: 2,
+    borderColor: palette.gold,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: space.xs,
+    shadowColor: palette.gold,
+    shadowOpacity: 0.5,
+    shadowRadius: 24,
+    elevation: 12,
+  },
+  clock: { fontFamily: fonts.bold, fontSize: 40, color: palette.text, letterSpacing: -1, fontVariant: ['tabular-nums'] },
+  breathLabel: { fontFamily: fonts.medium, fontSize: 13, color: palette.gold, letterSpacing: 0.4 },
+  scripture: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: space.md, paddingHorizontal: space.sm },
+  ref: { fontFamily: fonts.semibold, fontSize: 12, letterSpacing: 1.4, color: palette.gold, textTransform: 'uppercase' },
+  confession: { fontFamily: fonts.serif, fontSize: 23, lineHeight: 33, color: palette.text, textAlign: 'center' },
+  verse: { fontFamily: fonts.serifItalic, fontSize: 14, lineHeight: 22, color: palette.textSecondary, textAlign: 'center' },
+  actions: { gap: space.md },
+  row: { flexDirection: 'row', gap: space.md },
+  btn: {
+    height: 56,
+    borderRadius: radius.pill,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: space.sm,
+    backgroundColor: palette.card,
+    borderWidth: 1,
+    borderColor: palette.border,
+  },
+  btnPrimary: { backgroundColor: palette.gold, borderColor: palette.gold },
+  btnText: { fontFamily: fonts.semibold, fontSize: 16, letterSpacing: -0.2 },
+  doneScreen: { alignItems: 'center', paddingTop: 120, gap: space.lg },
+  doneBadge: {
+    width: 96,
+    height: 96,
+    borderRadius: 48,
+    backgroundColor: palette.gold,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 8,
+    borderColor: palette.goldGlow,
+  },
+  doneTitle: { fontFamily: fonts.bold, fontSize: 34, letterSpacing: -0.8, color: palette.text, marginTop: space.lg },
+  doneText: { fontFamily: fonts.regular, fontSize: 17, color: palette.textSecondary },
+  doneVerse: { fontFamily: fonts.serifItalic, fontSize: 15, lineHeight: 23, color: palette.textMuted, textAlign: 'center', marginTop: space.xl },
 });
