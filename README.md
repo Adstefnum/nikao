@@ -1,6 +1,18 @@
 # Nikao
 
-Tap an NFC tag → locked cooldown, WhatsApp to your partner, your own voice, scripture. Android only (sideloaded). Design: `docs/superpowers/specs/2026-10-22-nikao-design.md`.
+One blocker for phone and computer (Tech Lockdown + AppBlock + Cold Turkey in one), with accountability on top: tap an NFC tag → locked cooldown, WhatsApp to your partner, your own voice, scripture. Design: `docs/superpowers/specs/2026-10-22-nikao-design.md`, blocker: `docs/blocker.md`.
+
+## Layout
+
+Private repos, cloned next to each other with `git clone --recursive`: nikao (this app), nikao-shared, nikao-desktop, nikao-extension, nikao-relay. Desktop, extension and relay commands now live in their own repos.
+
+| Part | Where | What |
+|---|---|---|
+| Engine | `shared/` (submodule: nikao-shared) | Policy model, built-in lists, compiler, matchers (domain, URL path, keyword, title, app), bulk import, locks. Plain ESM, used by everything below. |
+| Phone | `app/`, `modules/nikao-lock` | React Native UI. Kotlin only for system parts: accessibility blocker, DNS-filter VPN, app list/usage. |
+| Relay | repo nikao-relay | Sync accounts, server-checked locks, partner unlock codes, per-account DoH (`/dns/<id>`), Apple DNS profile. |
+| Desktop | repo nikao-desktop | Daemon: DNS filter, app killer, extension enforcement, Frozen mode, router mode, Cold Turkey import; serves the app as a web dashboard. |
+| Browsers | repo nikao-extension | MV3 extension: full-URL, keyword, search, title blocking, SafeSearch. |
 
 ## Run
 
@@ -8,8 +20,9 @@ Tap an NFC tag → locked cooldown, WhatsApp to your partner, your own voice, sc
 npm install
 npx expo run:android          # dev build on a plugged-in phone
 npm run build:android         # EAS APK for testers
-npm test                      # session/cap logic
-cd relay && node --test       # relay opt-in/sos flow
+npm test                      # engine, DNS, daemon, session logic
+npm run build:dashboard       # the app for web → ../nikao-desktop/desktop/dashboard
+npm run build:web             # hosted app → ../nikao-relay/relay/app
 ```
 
 ## Relay (`relay/`)

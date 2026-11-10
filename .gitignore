@@ -55,3 +55,21 @@ __pycache__/
 /ios
 modules/*/android/build/
 relay/.vercel/
+
+# built artifacts
+desktop/dashboard/
+extension/lib/
+.vercel
+.env*
+strix_runs/
+
+# hosted web app export (npm run build:web)
+relay/app/
+
+# ad video (Remotion)
+video/node_modules
+video/out
+
+# Split repos (siblings): nikao-shared (submodule), nikao-desktop, nikao-extension, nikao-relay.
+# /extension is a link to ../nikao-extension/extension: Chrome loads the unpacked extension from this path.
+/extension
