@@ -13,3 +13,9 @@ android {
     versionName "0.1.0"
   }
 }
+
+dependencies {
+  // On-device image filter (ImageGuard.kt): LiteRT, the TensorFlow Lite runtime
+  // (org.tensorflow.lite.Interpreter API, 16 KB page aligned).
+  implementation 'com.google.ai.edge.litert:litert:1.4.2'
+}

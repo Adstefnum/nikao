@@ -12,13 +12,20 @@ import { fonts, palette, radius, space } from '@/constants/theme';
 import { alertPartner } from '@/services/relay';
 import { Session, startSession } from '@/services/session';
 import { Settings, store } from '@/services/store';
+import { DeviceOnly } from '@/components/hosted';
+import { HOSTED } from '@/services/hosted';
 
 const ROTATE_MS = 20_000;
 const INHALE_MS = 4000;
 const EXHALE_MS = 6000;
 
 /** The one preset: lock, alert partner, play your voice, show who you are. */
-export default function Sos() {
+// Hosted web app: no device here (services/hosted.ts).
+export default function SosRoute() {
+  return HOSTED ? <DeviceOnly title="SOS" /> : <Sos />;
+}
+
+function Sos() {
   const { test } = useLocalSearchParams<{ test?: string }>();
   useKeepAwake();
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -111,7 +118,7 @@ export default function Sos() {
       <SafeAreaView style={[s.screen, s.doneScreen]}>
         <StatusBar style="light" />
         <View style={s.doneBadge}>
-          <Ionicons name="checkmark" size={44} color={palette.onGold} />
+          <Ionicons name="checkmark" size={44} color={palette.onAccent} />
         </View>
         <Text style={s.doneTitle}>You overcame.</Text>
         <Text style={s.doneText}>That wave passed. They always do.</Text>
@@ -127,7 +134,7 @@ export default function Sos() {
     session.test ? { icon: 'flask' as const, color: palette.textSecondary, text: `Test run · ${partner} wasn't messaged` }
     : alert === 'sent' ? { icon: 'checkmark-circle' as const, color: palette.success, text: `${partner} knows. Expect a call.` }
     : alert === 'failed' ? { icon: 'alert-circle' as const, color: palette.error, text: `Couldn't reach ${partner}. Call them.` }
-    : alert === 'sending' ? { icon: 'paper-plane' as const, color: palette.gold, text: `Letting ${partner} know…` }
+    : alert === 'sending' ? { icon: 'paper-plane' as const, color: palette.accent, text: `Letting ${partner} know…` }
     : null;
 
   return (
@@ -198,7 +205,7 @@ function Action({
   primary?: boolean;
   danger?: boolean;
 }) {
-  const fg = primary ? palette.onGold : danger ? palette.error : palette.text;
+  const fg = primary ? palette.onAccent : danger ? palette.error : palette.text;
   return (
     <Pressable
       accessibilityRole="button"
@@ -240,26 +247,26 @@ const s = StyleSheet.create({
     borderStyle: 'dashed',
     borderColor: 'rgba(230, 177, 90, 0.22)',
   },
-  glow: { position: 'absolute', width: RING - 16, height: RING - 16, borderRadius: (RING - 16) / 2, backgroundColor: palette.goldSoft },
+  glow: { position: 'absolute', width: RING - 16, height: RING - 16, borderRadius: (RING - 16) / 2, backgroundColor: palette.accentSoft },
   core: {
     width: CORE,
     height: CORE,
     borderRadius: CORE / 2,
     backgroundColor: palette.card,
     borderWidth: 2,
-    borderColor: palette.gold,
+    borderColor: palette.accent,
     alignItems: 'center',
     justifyContent: 'center',
     gap: space.xs,
-    shadowColor: palette.gold,
+    shadowColor: palette.accent,
     shadowOpacity: 0.5,
     shadowRadius: 24,
     elevation: 12,
   },
   clock: { fontFamily: fonts.bold, fontSize: 40, color: palette.text, letterSpacing: -1, fontVariant: ['tabular-nums'] },
-  breathLabel: { fontFamily: fonts.medium, fontSize: 13, color: palette.gold, letterSpacing: 0.4 },
+  breathLabel: { fontFamily: fonts.medium, fontSize: 13, color: palette.accent, letterSpacing: 0.4 },
   scripture: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: space.md, paddingHorizontal: space.sm },
-  ref: { fontFamily: fonts.semibold, fontSize: 12, letterSpacing: 1.4, color: palette.gold, textTransform: 'uppercase' },
+  ref: { fontFamily: fonts.semibold, fontSize: 12, letterSpacing: 1.4, color: palette.accent, textTransform: 'uppercase' },
   confession: { fontFamily: fonts.serif, fontSize: 23, lineHeight: 33, color: palette.text, textAlign: 'center' },
   verse: { fontFamily: fonts.serifItalic, fontSize: 14, lineHeight: 22, color: palette.textSecondary, textAlign: 'center' },
   actions: { gap: space.md },
@@ -275,18 +282,18 @@ const s = StyleSheet.create({
     borderWidth: 1,
     borderColor: palette.border,
   },
-  btnPrimary: { backgroundColor: palette.gold, borderColor: palette.gold },
+  btnPrimary: { backgroundColor: palette.accent, borderColor: palette.accent },
   btnText: { fontFamily: fonts.semibold, fontSize: 16, letterSpacing: -0.2 },
   doneScreen: { alignItems: 'center', paddingTop: 120, gap: space.lg },
   doneBadge: {
     width: 96,
     height: 96,
     borderRadius: 48,
-    backgroundColor: palette.gold,
+    backgroundColor: palette.accent,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 8,
-    borderColor: palette.goldGlow,
+    borderColor: palette.accentGlow,
   },
   doneTitle: { fontFamily: fonts.bold, fontSize: 34, letterSpacing: -0.8, color: palette.text, marginTop: space.lg },
   doneText: { fontFamily: fonts.regular, fontSize: 17, color: palette.textSecondary },

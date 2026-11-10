@@ -1,4 +1,5 @@
 {
-  "platforms": ["android"],
-  "android": { "modules": ["expo.modules.nikaolock.NikaoLockModule"] }
+  "platforms": ["android", "apple"],
+  "android": { "modules": ["expo.modules.nikaolock.NikaoLockModule"] },
+  "apple": { "modules": ["NikaoLockModule"] }
 }

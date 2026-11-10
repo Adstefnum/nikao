@@ -1,3 +1,5 @@
+import { useEffect } from 'react';
+import { AppState, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
@@ -5,8 +7,14 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold } from '@expo-google-fonts/inter';
 import { LibreBaskerville_400Regular, LibreBaskerville_400Regular_Italic } from '@expo-google-fonts/libre-baskerville';
 import { palette } from '@/constants/theme';
+import { apply, foldQuickAdds, sendShieldTries } from '@/services/policy';
+import { store, syncPartner } from '@/services/store';
+import { Sidebar, TabBar, useWide } from '@/components/nav';
+import { HostedGate } from '@/components/hosted';
+import { initPush } from '@/services/push';
 
 export default function RootLayout() {
+  const wide = useWide();
   const [loaded] = useFonts({
     Inter_400Regular,
     Inter_500Medium,
@@ -15,13 +23,37 @@ export default function RootLayout() {
     LibreBaskerville_400Regular,
     LibreBaskerville_400Regular_Italic,
   });
+  // The services may have started from boot with an older policy; hand them the
+  // current one (also pulls edits made on other devices and refreshes lists).
+  useEffect(() => {
+    initPush();
+    foldQuickAdds().catch(() => {}).finally(() => apply().catch(() => {}));
+    store.settings().then(syncPartner, () => {});
+    sendShieldTries().catch(() => {});
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s !== 'active') return;
+      // ponytail: refreshes only while the app is opened; a native periodic job is the upgrade if phones stay stale.
+      foldQuickAdds().catch(() => {}).finally(() => apply().catch(() => {}));
+      sendShieldTries().catch(() => {});
+    });
+    return () => sub.remove();
+  }, []);
   if (!loaded) return null;
 
   return (
     <SafeAreaProvider>
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: palette.bg }, animation: 'fade' }}>
-        <Stack.Screen name="sos" options={{ gestureEnabled: false }} />
-      </Stack>
+      <HostedGate>
+      <View style={{ flex: 1, flexDirection: 'row', backgroundColor: palette.bg }}>
+        {wide && <Sidebar />}
+        <View style={{ flex: 1 }}>
+          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: palette.bg }, animation: 'fade' }}>
+            <Stack.Screen name="sos" options={{ gestureEnabled: false }} />
+            <Stack.Screen name="blocked" options={{ gestureEnabled: false, animation: 'none' }} />
+          </Stack>
+          <TabBar />
+        </View>
+      </View>
+      </HostedGate>
       <StatusBar style="light" />
     </SafeAreaProvider>
   );

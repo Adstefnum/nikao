@@ -1,0 +1,35 @@
+{
+  "fps": 30,
+  "partner": "Daniel",
+  "main": {
+    "total": 1290,
+    "intro": { "from": 0, "dur": 150 },
+    "tries": [
+      { "n": 1, "from": 150, "dur": 180, "kind": "search", "browser": "a", "query": "mature scenes", "typeStart": 22, "typeEnd": 80, "blockAt": 98,
+        "title": "Search blocked", "what": "Browser search", "why": "Nikao stopped this search.", "verse": "gal5-16" },
+      { "n": 2, "from": 330, "dur": 150, "kind": "search", "browser": "b", "query": "steamy movie clips", "typeStart": 12, "typeEnd": 52, "blockAt": 66,
+        "title": "Website blocked", "what": "Second browser", "why": "Nikao blocks every browser on this phone.", "verse": "1co10-13" },
+      { "n": 3, "from": 480, "dur": 120, "kind": "search", "browser": "c", "query": "stock photo women", "typeStart": 8, "typeEnd": 38, "blockAt": 48, "alert": true,
+        "title": "Website blocked", "what": "Stock photo site", "why": "Image searches are filtered too.", "verse": "jas4-7" },
+      { "n": 4, "from": 600, "dur": 90, "kind": "app", "app": "vpn", "query": "Free VPN", "tapAt": 16, "blockAt": 28,
+        "title": "App blocked", "what": "Free VPN", "why": "VPNs cannot switch Nikao off.", "verse": "2ti2-22" },
+      { "n": 5, "from": 690, "dur": 75, "kind": "app", "app": "telegram", "query": "Telegram", "tapAt": 12, "blockAt": 22,
+        "title": "Post blocked", "what": "Telegram", "why": "Chats and channels are filtered too.", "verse": "1jn5-4" }
+    ],
+    "phoneDown": { "from": 765, "dur": 120 },
+    "prayer": { "from": 885, "dur": 180 },
+    "verse": { "from": 1065, "dur": 105 },
+    "end": { "from": 1170, "dur": 120 }
+  },
+  "vpnShort": {
+    "total": 390,
+    "hook": { "from": 0, "dur": 60 },
+    "tries": [
+      { "n": 1, "from": 60, "dur": 120, "kind": "app", "app": "vpn", "query": "Free VPN", "tapAt": 24, "blockAt": 40,
+        "title": "App blocked", "what": "Free VPN", "why": "VPNs cannot switch Nikao off.", "verse": "2ti2-22" },
+      { "n": 2, "from": 180, "dur": 105, "kind": "app", "app": "vpn2", "query": "Secure Proxy", "tapAt": 16, "blockAt": 30,
+        "title": "App blocked", "what": "Secure Proxy", "why": "Nikao blocks proxy and VPN apps.", "verse": "1co10-13" }
+    ],
+    "end": { "from": 285, "dur": 105 }
+  }
+}

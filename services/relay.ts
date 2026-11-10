@@ -1,12 +1,18 @@
 import Constants from 'expo-constants';
+import { Platform } from 'react-native';
+import { HOSTED } from './hosted';
 
-const BASE: string = Constants.expoConfig?.extra?.relayUrl;
+// Hosted web app: the relay is the page's own origin.
+const BASE: string = HOSTED && typeof location !== 'undefined' ? location.origin : Constants.expoConfig?.extra?.relayUrl;
+
+// Desktop dashboard (web, not hosted): the daemon passes these on (the relay has no CORS).
+const VIA_DAEMON = Platform.OS === 'web' && !HOSTED;
 
 async function post<T>(path: string, body: object): Promise<T> {
-  const res = await fetch(`${BASE}${path}`, {
+  const res = await fetch(VIA_DAEMON ? '/local/relay' : `${BASE}${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
+    body: JSON.stringify(VIA_DAEMON ? { path: path.replace(/^\/api\//, ''), body } : body),
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error ?? `Request failed (${res.status})`);

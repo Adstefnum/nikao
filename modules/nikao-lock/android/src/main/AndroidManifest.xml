@@ -1,6 +1,15 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-  <!-- Sideloaded only; Play restricts this permission. -->
+  <!-- Sideloaded only; Play restricts these permissions. -->
   <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+  <!-- Identify every installed app (block pickers, unsupported-browser detection). -->
+  <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+  <uses-permission android:name="android.permission.INTERNET" />
+  <!-- Tamper check: Private DNS set on any network. -->
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+  <!-- Only asked for when a block is limited to a place (e.g. installs locked at home). -->
+  <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+  <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
   <application>
     <service
       android:name="expo.modules.nikaolock.LockService"
@@ -13,6 +22,55 @@
       <meta-data
         android:name="android.accessibilityservice"
         android:resource="@xml/nikao_lock_service" />
+    </service>
+    <service
+      android:name="expo.modules.nikaolock.FilterVpn"
+      android:exported="false"
+      android:permission="android.permission.BIND_VPN_SERVICE">
+      <intent-filter>
+        <action android:name="android.net.VpnService" />
+      </intent-filter>
+      <!-- Lets Android's Always-on VPN keep the filter running. -->
+      <meta-data android:name="android.net.VpnService.SUPPORTS_ALWAYS_ON" android:value="true" />
+    </service>
+    <receiver android:name="expo.modules.nikaolock.BootReceiver" android:exported="false">
+      <intent-filter>
+        <action android:name="android.intent.action.BOOT_COMPLETED" />
+        <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+        <!-- Clock changed by hand: checked for a jump (time limits use the clock). -->
+        <action android:name="android.intent.action.TIME_SET" />
+      </intent-filter>
+    </receiver>
+    <!-- Uninstall protection: Android won't uninstall an active device admin. -->
+    <receiver
+      android:name="expo.modules.nikaolock.AdminReceiver"
+      android:exported="true"
+      android:label="@string/nikao_admin_label"
+      android:description="@string/nikao_admin_description"
+      android:permission="android.permission.BIND_DEVICE_ADMIN">
+      <meta-data android:name="android.app.device_admin" android:resource="@xml/nikao_admin" />
+      <intent-filter>
+        <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+      </intent-filter>
+    </receiver>
+    <service
+      android:name="expo.modules.nikaolock.BlockTile"
+      android:exported="true"
+      android:icon="@android:drawable/ic_lock_lock"
+      android:label="@string/nikao_tile_label"
+      android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter>
+        <action android:name="android.service.quicksettings.action.QS_TILE" />
+      </intent-filter>
+    </service>
+    <service
+      android:name="expo.modules.nikaolock.NotifFilter"
+      android:exported="true"
+      android:label="@string/nikao_tile_label"
+      android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+      <intent-filter>
+        <action android:name="android.service.notification.NotificationListenerService" />
+      </intent-filter>
     </service>
   </application>
 </manifest>

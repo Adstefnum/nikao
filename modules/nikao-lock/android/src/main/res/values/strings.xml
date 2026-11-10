@@ -1,4 +1,8 @@
 <resources>
-  <string name="nikao_lock_label">Nikao cooldown lock</string>
-  <string name="nikao_lock_description">During a cooldown you started, Nikao brings you back to the cooldown screen whenever you leave it. It only reads which app is open, never what is on screen, and does nothing outside a cooldown.</string>
+  <string name="nikao_lock_label">Nikao blocker</string>
+  <string name="nikao_lock_description">Nikao uses this to enforce the blocks you set: it sees which app is open, reads the address bar of supported browsers, and checks text typed into search boxes against your blocked keywords. During a cooldown it keeps you on the cooldown screen. In strict mode it closes Settings screens that could turn Nikao off. Nothing it sees leaves your phone.</string>
+  <string name="nikao_tile_label">Block this</string>
+  <string name="nikao_admin_label">Nikao uninstall protection</string>
+  <string name="nikao_admin_description">Stops Nikao from being uninstalled in a weak moment. Nikao uses no other admin powers.</string>
+  <string name="nikao_admin_warning">Your accountability partner will be told that the uninstall protection was switched off.</string>
 </resources>

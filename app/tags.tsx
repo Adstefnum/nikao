@@ -5,6 +5,8 @@ import { Ionicons } from '@expo/vector-icons';
 import NfcManager, { Ndef, NfcTech } from 'react-native-nfc-manager';
 import { Banner, Button, Card, Screen, Subtitle, Title } from '@/components/ui';
 import { fonts, palette, space } from '@/constants/theme';
+import { DeviceOnly } from '@/components/hosted';
+import { HOSTED } from '@/services/hosted';
 
 const SOS_URI = 'nikao://sos';
 const PACKAGE = 'com.nikao.app';
@@ -15,7 +17,12 @@ type Phase = 'idle' | 'waiting' | 'written';
  * Writes nikao://sos + an Android Application Record to a tag. While this screen holds
  * the NFC reader, a tap writes the tag instead of firing the SOS intent.
  */
-export default function Tags() {
+// Hosted web app: no device here (services/hosted.ts).
+export default function TagsRoute() {
+  return HOSTED ? <DeviceOnly title="Program tags" /> : <Tags />;
+}
+
+function Tags() {
   const { onboarding } = useLocalSearchParams<{ onboarding?: string }>();
   const [phase, setPhase] = useState<Phase>('idle');
   const [lock, setLock] = useState(false);
@@ -113,7 +120,7 @@ export default function Tags() {
             />
           ))}
           <View style={[st.disc, written && { backgroundColor: palette.success }]}>
-            <Ionicons name={written ? 'checkmark' : 'radio-outline'} size={44} color={palette.onGold} />
+            <Ionicons name={written ? 'checkmark' : 'radio-outline'} size={44} color={palette.onAccent} />
           </View>
         </View>
         <Title center>{heroTitle}</Title>
@@ -129,7 +136,7 @@ export default function Tags() {
 
       <Card>
         <View style={st.lockRow}>
-          <Ionicons name="lock-closed-outline" size={20} color={palette.gold} />
+          <Ionicons name="lock-closed-outline" size={20} color={palette.accent} />
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={st.lockTitle}>Lock tags after writing</Text>
             <Text style={st.lockDetail}>Permanent. Stops anyone rewriting them. Leave off while testing.</Text>
@@ -137,7 +144,7 @@ export default function Tags() {
           <Switch
             value={lock}
             onValueChange={setLock}
-            trackColor={{ true: palette.gold, false: palette.cardRaised }}
+            trackColor={{ true: palette.accent, false: palette.cardRaised }}
             thumbColor={palette.text}
             accessibilityLabel="Lock tags after writing"
           />
@@ -151,16 +158,16 @@ export default function Tags() {
 const st = StyleSheet.create({
   hero: { alignItems: 'center', gap: space.md, paddingTop: space.xxl, paddingBottom: space.lg },
   stage: { width: 200, height: 200, alignItems: 'center', justifyContent: 'center', marginBottom: space.lg },
-  wave: { position: 'absolute', width: 120, height: 120, borderRadius: 60, borderWidth: 2, borderColor: palette.gold },
+  wave: { position: 'absolute', width: 120, height: 120, borderRadius: 60, borderWidth: 2, borderColor: palette.accent },
   disc: {
     width: 120,
     height: 120,
     borderRadius: 60,
-    backgroundColor: palette.gold,
+    backgroundColor: palette.accent,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 8,
-    borderColor: palette.goldGlow,
+    borderColor: palette.accentGlow,
   },
   count: { fontFamily: fonts.semibold, fontSize: 14, color: palette.success },
   lockRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg },
