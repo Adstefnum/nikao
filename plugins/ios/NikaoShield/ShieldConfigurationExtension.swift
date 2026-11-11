@@ -30,32 +30,33 @@ final class ShieldConfigurationExtension: ShieldConfigurationDataSource {
     return n
   }
 
+  /// From the 2nd try of the day: the count and who to call. Short, as on the Android block screen.
   private func callLine(_ n: Int) -> String? {
     guard n >= 2 else { return nil }
-    let nth = n == 2 ? "2nd" : n == 3 ? "3rd" : "\(n)th"
     if let name = d?.string(forKey: "partnerName"), let phone = d?.string(forKey: "partnerPhone") {
-      return "This is your \(nth) try today. Call \(name) now, before anything else: \(phone)"
+      return "Try \(n) today. Call \(name): \(phone)"
     }
-    return "This is your \(nth) try today. Add an accountability partner in Nikao, so you have someone to call."
+    return "Try \(n) today. Add a partner in Nikao."
   }
 
-  private func shield(_ name: String?) -> ShieldConfiguration {
-    let verse = "\"Resist the devil, and he will flee from you.\" James 4:7"
-    let base = "\(name ?? "This") is blocked. You chose this when you were strong."
-    let text = callLine(countTry()).map { "\($0)\n\n\(base)\n\(verse)" } ?? "\(base) Breathe, and do something else.\n\(verse)"
+  /// The emblem, what happened, and one line to say out loud. The name of what was blocked is never shown.
+  private func shield() -> ShieldConfiguration {
+    let confession = "I submit to God. I resist the devil, and he flees from me.\nJames 4:7"
+    let text = callLine(countTry()).map { "\($0)\n\n\(confession)" } ?? confession
+    let panel = UIColor(red: 26 / 255, green: 26 / 255, blue: 27 / 255, alpha: 1)
     return ShieldConfiguration(
       backgroundBlurStyle: .systemUltraThinMaterialDark,
-      backgroundColor: UIColor(red: 10 / 255, green: 13 / 255, blue: 11 / 255, alpha: 1),
-      icon: UIImage(systemName: "shield.lefthalf.filled"),
-      title: ShieldConfiguration.Label(text: "Blocked by Nikao", color: .white),
-      subtitle: ShieldConfiguration.Label(text: text, color: UIColor(white: 1, alpha: 0.7)),
-      primaryButtonLabel: ShieldConfiguration.Label(text: "Close", color: UIColor(red: 10 / 255, green: 13 / 255, blue: 11 / 255, alpha: 1)),
-      primaryButtonBackgroundColor: UIColor(red: 52 / 255, green: 199 / 255, blue: 123 / 255, alpha: 1)
+      backgroundColor: panel,
+      icon: UIImage(named: "shield.png", in: Bundle(for: ShieldConfigurationExtension.self), compatibleWith: nil) ?? UIImage(systemName: "shield.lefthalf.filled"),
+      title: ShieldConfiguration.Label(text: "Blocked", color: UIColor(red: 245 / 255, green: 245 / 255, blue: 243 / 255, alpha: 1)),
+      subtitle: ShieldConfiguration.Label(text: text, color: UIColor(red: 166 / 255, green: 166 / 255, blue: 162 / 255, alpha: 1)),
+      primaryButtonLabel: ShieldConfiguration.Label(text: "Close", color: UIColor(red: 6 / 255, green: 20 / 255, blue: 12 / 255, alpha: 1)),
+      primaryButtonBackgroundColor: UIColor(red: 76 / 255, green: 195 / 255, blue: 138 / 255, alpha: 1)
     )
   }
 
-  override func configuration(shielding application: Application) -> ShieldConfiguration { shield(application.localizedDisplayName) }
-  override func configuration(shielding application: Application, in category: ActivityCategory) -> ShieldConfiguration { shield(application.localizedDisplayName) }
-  override func configuration(shielding webDomain: WebDomain) -> ShieldConfiguration { shield(webDomain.domain) }
-  override func configuration(shielding webDomain: WebDomain, in category: ActivityCategory) -> ShieldConfiguration { shield(webDomain.domain) }
+  override func configuration(shielding application: Application) -> ShieldConfiguration { shield() }
+  override func configuration(shielding application: Application, in category: ActivityCategory) -> ShieldConfiguration { shield() }
+  override func configuration(shielding webDomain: WebDomain) -> ShieldConfiguration { shield() }
+  override func configuration(shielding webDomain: WebDomain, in category: ActivityCategory) -> ShieldConfiguration { shield() }
 }

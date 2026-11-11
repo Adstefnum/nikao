@@ -85,6 +85,7 @@ export function IosProtection() {
       <IosStep ok={s.safari} title="Safari filter" detail={`Blocks pages and searches with blocked words. ${SAFARI_PATH}`} action={{ label: 'Open Settings', onPress: () => NikaoLock.openSettings() }} />
 
       {SCREEN_TIME && <>
+
       <Section>Apps</Section>
       <Card style={{ padding: space.lg, gap: space.md }}>
         <Body muted>{s.apps ? `${s.apps} apps, categories or sites shielded. ` : ''}Pick apps to shield. You can add more later, but not remove them here.</Body>

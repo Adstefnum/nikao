@@ -25,7 +25,7 @@ const config = ({ config }: ConfigContext): ExpoConfig => ({
   },
   android: {
     package: 'com.nikao.app',
-    adaptiveIcon: { foregroundImage: './assets/adaptive-icon.png', backgroundColor: '#0A0D0B' },
+    adaptiveIcon: { foregroundImage: './assets/adaptive-icon.png', backgroundColor: '#0E0E0F' },
     permissions: ['NFC'],
     // Push to the partner's phone (the 3rd-try alarm) needs Firebase: download it from the Firebase console.
     ...(existsSync('./google-services.json') ? { googleServicesFile: './google-services.json' } : {}),

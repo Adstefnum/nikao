@@ -514,7 +514,7 @@ function StepCard({
   children: React.ReactNode;
 }) {
   return (
-    <View style={[st.stepCard, done && { borderColor: 'rgba(127, 191, 142, 0.35)' }]}>
+    <View style={[st.stepCard, done && { borderColor: palette.successSoft }]}>
       <View style={st.stepHead}>
         <View style={[st.stepNum, done && { backgroundColor: palette.success }]}>
           {done ? <Ionicons name="checkmark" size={16} color={palette.onAccent} /> : <Text style={st.stepNumText}>{n}</Text>}
@@ -574,7 +574,7 @@ const st = StyleSheet.create({
     borderColor: palette.accentGlow,
   },
   recordBtnOn: { backgroundColor: palette.error, borderColor: palette.errorSoft },
-  stopSquare: { width: 32, height: 32, borderRadius: 6, backgroundColor: '#fff' },
+  stopSquare: { width: 32, height: 32, borderRadius: 6, backgroundColor: palette.onAccent },
   recordTime: { fontFamily: fonts.semibold, fontSize: 22, color: palette.text, fontVariant: ['tabular-nums'], letterSpacing: -0.4 },
   recordHint: { fontFamily: fonts.regular, fontSize: 14, color: palette.textSecondary },
   stepCard: { backgroundColor: palette.card, borderRadius: radius.lg, borderWidth: 1, borderColor: palette.border, padding: space.lg, gap: space.md },

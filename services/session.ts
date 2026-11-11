@@ -6,7 +6,10 @@ export const TEST_SECONDS = 30;
 export type Session = { until: number; enforced: boolean; test: boolean };
 export type Usage = { day: string; minutes: number };
 
-const dayOf = (ms: number) => new Date(ms).toDateString(); // local calendar day
+/** Set by the in-app panic button just before it opens /sos. In memory only, so a nikao:// link from elsewhere cannot set it. */
+export const panic = { armed: false };
+
+const dayOf =(ms: number) => new Date(ms).toDateString(); // local calendar day
 
 /**
  * A tap starts a session unless one is already running (repeat taps never restart

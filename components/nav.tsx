@@ -3,7 +3,7 @@ import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from
 import { router, usePathname } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { fonts, palette, radius, space } from '@/constants/theme';
+import { fonts, palette, space } from '@/constants/theme';
 import type { IconName } from '@/components/ui';
 import { cachedIsAdmin, refreshIsAdmin } from '@/services/policy';
 import { HOSTED } from '@/services/hosted';
@@ -30,7 +30,9 @@ export function useIsAdmin() {
   return v;
 }
 
-// Phone: Opal-style floating pill, at most 4 tabs. Web: Peec-style sidebar.
+// Phone: Brick-style text tabs on the desk, at most 4. Web: Peec-style sidebar.
+/** Height of the tab row, without the bottom inset. */
+export const TAB_BAR = 58;
 const HOME: Item = { href: '/', label: 'Home', icon: 'shield-checkmark' };
 const BLOCKS: Item = { href: '/blocks', label: 'Blocks', icon: 'albums' };
 const INSIGHTS: Item = { href: '/insights', label: 'Insights', icon: 'bar-chart' };
@@ -67,7 +69,7 @@ export function useWide() {
   return Platform.OS === 'web' && width >= 900;
 }
 
-/** True where the floating tab bar shows (screens pad their bottom for it). */
+/** True where the tab row shows (the screen's panel ends above it). */
 export function useTabBar() {
   const path = usePathname();
   const admin = useIsAdmin();
@@ -91,7 +93,7 @@ export function Sidebar() {
             return (
               <Pressable key={i.label} onPress={() => router.navigate(i.href as any)} accessibilityRole="link" accessibilityState={{ selected: on }}
                 style={({ hovered }: any) => [st.link, on ? st.linkOn : hovered && st.linkHover]}>
-                <Ionicons name={(on ? i.icon : `${i.icon}-outline`) as IconName} size={18} color={on ? palette.accent : palette.textSecondary} />
+                <Ionicons name={(on ? i.icon : `${i.icon}-outline`) as IconName} size={18} color={on ? palette.text : palette.textSecondary} />
                 <Text style={[st.linkText, on && { color: palette.text }]}>{i.label}</Text>
               </Pressable>
             );
@@ -109,38 +111,37 @@ export function TabBar() {
   const admin = useIsAdmin();
   const shown = useTabBar();
   if (!shown) return null;
+  // Words on the desk under the panel; a small green light marks where you are.
   return (
-    <View pointerEvents="box-none" style={[st.barWrap, { bottom: Math.max(bottom, space.md) }]}>
-      <View style={st.bar}>
-        {tabsFor(admin).map((t) => {
-          const on = active(path, t.href);
-          return (
-            <Pressable key={t.href} onPress={() => router.navigate(t.href as any)} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={t.label}
-              style={({ pressed }) => [st.tab, on && st.tabOn, pressed && { opacity: 0.8 }]}>
-              <Ionicons name={(on ? t.icon : `${t.icon}-outline`) as IconName} size={22} color={on ? palette.accent : palette.textSecondary} />
-              <Text style={[st.tabText, on && { color: palette.text }]}>{t.label}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
+    <View style={[st.bar, { height: TAB_BAR + Math.max(bottom, space.sm), paddingBottom: Math.max(bottom, space.sm) }]}>
+      {tabsFor(admin).map((t) => {
+        const on = active(path, t.href);
+        return (
+          <Pressable key={t.href} onPress={() => router.navigate(t.href as any)} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={t.label}
+            style={({ pressed }) => [st.tab, pressed && { opacity: 0.7 }]}>
+            <Text style={[st.tabText, on && { color: palette.text }]}>{t.label}</Text>
+            <View style={[st.tabLight, on && st.tabLightOn]} />
+          </Pressable>
+        );
+      })}
     </View>
   );
 }
 
 const st = StyleSheet.create({
-  side: { width: 248, paddingHorizontal: space.md, paddingVertical: space.lg, gap: space.xl, borderRightWidth: 1, borderRightColor: palette.border, backgroundColor: palette.bg },
+  side: { width: 248, paddingHorizontal: space.md, paddingVertical: space.lg, gap: space.xl, backgroundColor: palette.base },
   brandRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.sm },
   logo: { width: 26, height: 26, borderRadius: 8, backgroundColor: palette.accent, alignItems: 'center', justifyContent: 'center' },
-  brand: { fontFamily: fonts.bold, fontSize: 17, letterSpacing: -0.4, color: palette.text },
-  group: { fontFamily: fonts.medium, fontSize: 12, color: palette.textMuted, paddingHorizontal: space.sm, marginBottom: space.xs },
-  link: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.sm, paddingVertical: 8, borderRadius: 10 },
-  linkOn: { backgroundColor: palette.cardRaised },
-  linkHover: { backgroundColor: palette.card },
-  linkText: { fontFamily: fonts.medium, fontSize: 14, color: palette.textSecondary },
-  foot: { marginTop: 'auto', fontFamily: fonts.regular, fontSize: 12, color: palette.textMuted, paddingHorizontal: space.sm },
-  barWrap: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
-  bar: { flexDirection: 'row', gap: 4, padding: 6, borderRadius: radius.pill, backgroundColor: palette.cardRaised, borderWidth: 1, borderColor: palette.borderStrong, shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 24, shadowOffset: { width: 0, height: 8 }, elevation: 12 },
-  tab: { alignItems: 'center', justifyContent: 'center', gap: 2, minWidth: 76, paddingVertical: 8, paddingHorizontal: space.md, borderRadius: radius.pill },
-  tabOn: { backgroundColor: palette.card },
-  tabText: { fontFamily: fonts.medium, fontSize: 11, color: palette.textSecondary },
+  brand: { fontFamily: fonts.medium, fontSize: 18, letterSpacing: -0.4, color: palette.text },
+  group: { fontFamily: fonts.medium, fontSize: 13, color: palette.textMuted, paddingHorizontal: space.sm, marginBottom: space.xs },
+  link: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.sm, paddingVertical: 9, borderRadius: 12 },
+  linkOn: { backgroundColor: palette.card },
+  linkHover: { backgroundColor: palette.bg },
+  linkText: { fontFamily: fonts.medium, fontSize: 15, color: palette.textSecondary },
+  foot: { marginTop: 'auto', fontFamily: fonts.regular, fontSize: 13, color: palette.textMuted, paddingHorizontal: space.sm },
+  bar: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-evenly', paddingHorizontal: space.md },
+  tab: { minWidth: 72, height: 48, alignItems: 'center', justifyContent: 'center', gap: 7 },
+  tabText: { fontFamily: fonts.medium, fontSize: 15, letterSpacing: -0.1, color: palette.textMuted },
+  tabLight: { width: 5, height: 5, borderRadius: 1.5, backgroundColor: 'transparent' },
+  tabLightOn: { backgroundColor: palette.accent, boxShadow: `0px 0px 8px ${palette.accentGlow}` },
 });

@@ -8,9 +8,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import NikaoLock from '@/modules/nikao-lock';
 import { CONFESSIONS } from '@/constants/confessions';
-import { fonts, palette, radius, space } from '@/constants/theme';
+import { fonts, palette, radius, space, type } from '@/constants/theme';
+import { Button } from '@/components/ui';
+import { Seal } from '@/components/seal';
 import { alertPartner } from '@/services/relay';
-import { Session, startSession } from '@/services/session';
+import { Session, panic, startSession } from '@/services/session';
 import { Settings, store } from '@/services/store';
 import { DeviceOnly } from '@/components/hosted';
 import { HOSTED } from '@/services/hosted';
@@ -41,8 +43,10 @@ function Sos() {
       if (!st) return router.replace('/');
       const current = await store.session();
       const running = !!current && current.until > Date.now();
-      // Only a tag tap (or the in-app test) may start a cooldown, not a nikao:// link from elsewhere.
-      if (!running && test !== '1' && !NikaoLock.consumeTagLaunch()) return router.replace('/');
+      // Only a tag tap, the panic button (or the in-app test) may start a cooldown, not a nikao:// link from elsewhere.
+      const pressed = panic.armed;
+      panic.armed = false;
+      if (!running && test !== '1' && !pressed && !NikaoLock.consumeTagLaunch()) return router.replace('/');
       const r = startSession(Date.now(), st.cooldownMin, current, await store.usage(), test === '1');
       setSettings(st);
       setSession(r.session);
@@ -115,16 +119,19 @@ function Sos() {
 
   if (done) {
     return (
-      <SafeAreaView style={[s.screen, s.doneScreen]}>
+      <SafeAreaView style={s.screen}>
         <StatusBar style="light" />
-        <View style={s.doneBadge}>
-          <Ionicons name="checkmark" size={44} color={palette.onAccent} />
+        {/* The same shape as the block screen: the emblem, what happened, one line to say. */}
+        <View style={s.doneBody}>
+          <Seal size={250} />
+          <Text style={s.doneTitle}>You overcame.</Text>
+          <View style={s.doneVerse}>
+            <Text style={s.doneConfession}>I am born of God, so I overcome.</Text>
+            <Text style={s.doneRef}>1 John 5:4</Text>
+          </View>
         </View>
-        <Text style={s.doneTitle}>You overcame.</Text>
-        <Text style={s.doneText}>That wave passed. They always do.</Text>
-        <Text style={s.doneVerse}>"Whatsoever is born of God overcometh the world." — 1 John 5:4</Text>
-        <View style={{ alignSelf: 'stretch', marginTop: 'auto' }}>
-          <Action label="Done" icon="arrow-forward" primary onPress={() => router.replace('/')} />
+        <View style={s.doneFooter}>
+          <Button label="Done" onPress={() => router.replace('/')} />
         </View>
       </SafeAreaView>
     );
@@ -245,7 +252,7 @@ const s = StyleSheet.create({
     borderRadius: RING / 2,
     borderWidth: 1.5,
     borderStyle: 'dashed',
-    borderColor: 'rgba(230, 177, 90, 0.22)',
+    borderColor: palette.accentGlow,
   },
   glow: { position: 'absolute', width: RING - 16, height: RING - 16, borderRadius: (RING - 16) / 2, backgroundColor: palette.accentSoft },
   core: {
@@ -284,18 +291,10 @@ const s = StyleSheet.create({
   },
   btnPrimary: { backgroundColor: palette.accent, borderColor: palette.accent },
   btnText: { fontFamily: fonts.semibold, fontSize: 16, letterSpacing: -0.2 },
-  doneScreen: { alignItems: 'center', paddingTop: 120, gap: space.lg },
-  doneBadge: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
-    backgroundColor: palette.accent,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 8,
-    borderColor: palette.accentGlow,
-  },
-  doneTitle: { fontFamily: fonts.bold, fontSize: 34, letterSpacing: -0.8, color: palette.text, marginTop: space.lg },
-  doneText: { fontFamily: fonts.regular, fontSize: 17, color: palette.textSecondary },
-  doneVerse: { fontFamily: fonts.serifItalic, fontSize: 15, lineHeight: 23, color: palette.textMuted, textAlign: 'center', marginTop: space.xl },
+  doneBody: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: space.xxl, gap: space.sm },
+  doneTitle: { ...type.title, textAlign: 'center', marginTop: space.xl },
+  doneVerse: { marginTop: space.xxl, gap: space.sm, alignItems: 'center' },
+  doneConfession: { fontFamily: fonts.serifItalic, fontSize: 19, lineHeight: 29, color: palette.text, textAlign: 'center' },
+  doneRef: { ...type.caption },
+  doneFooter: { padding: space.xl },
 });

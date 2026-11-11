@@ -4,7 +4,7 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold } from '@expo-google-fonts/inter';
+import { Geist_300Light, Geist_400Regular, Geist_500Medium, Geist_600SemiBold } from '@expo-google-fonts/geist';
 import { LibreBaskerville_400Regular, LibreBaskerville_400Regular_Italic } from '@expo-google-fonts/libre-baskerville';
 import { palette } from '@/constants/theme';
 import { apply, foldQuickAdds, sendShieldTries } from '@/services/policy';
@@ -16,10 +16,10 @@ import { initPush } from '@/services/push';
 export default function RootLayout() {
   const wide = useWide();
   const [loaded] = useFonts({
-    Inter_400Regular,
-    Inter_500Medium,
-    Inter_600SemiBold,
-    Inter_700Bold,
+    Geist_300Light,
+    Geist_400Regular,
+    Geist_500Medium,
+    Geist_600SemiBold,
     LibreBaskerville_400Regular,
     LibreBaskerville_400Regular_Italic,
   });
@@ -43,10 +43,10 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <HostedGate>
-      <View style={{ flex: 1, flexDirection: 'row', backgroundColor: palette.bg }}>
+      <View style={{ flex: 1, flexDirection: 'row', backgroundColor: palette.base }}>
         {wide && <Sidebar />}
         <View style={{ flex: 1 }}>
-          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: palette.bg }, animation: 'fade' }}>
+          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: palette.base }, animation: 'fade' }}>
             <Stack.Screen name="sos" options={{ gestureEnabled: false }} />
             <Stack.Screen name="blocked" options={{ gestureEnabled: false, animation: 'none' }} />
           </Stack>

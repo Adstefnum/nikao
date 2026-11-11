@@ -141,7 +141,7 @@ What stays unstoppable without device owner mode (factory-reset setup): a factor
 
 ## Shorts, Reels and private browsing (Android)
 
-- Category `shorts` ("Shorts and Reels") is on by default; `migrate()` turns it on once for older policies. Turning it off is a loosening (partner).
+- Category `shorts` ("Shorts and Reels") is off by default: the account turns it on. A policy that already has it on keeps it. Turning it off is a loosening (partner).
 - Browsers: `youtube.com/shorts`, `instagram.com/reel(s)`, `facebook.com/reel`, `snapchat.com/spotlight` are blocked as pages. YouTube and Instagram stay open.
 - Apps: `ANDROID_GUARD.shorts` holds screen markers per app (`id:` view id prefix, `selected:` selected tab label, `desc:`/`text:` exact label). `LockService.checkShorts()` walks the visible nodes; a hit presses Back and shows the block screen. `markerHit()` in `engine.js` is the tested twin.
 - Private tabs: `ANDROID_GUARD.privateMarkers` (same syntax) and `privateAlways` (Focus, DuckDuckGo). `Tracker` adds the browser's time to a per-day `private` map (kept 400 days). Insights shows today, 7 days, 30 days and the yearly pace.

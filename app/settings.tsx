@@ -1,58 +1,68 @@
 import { useCallback, useState } from 'react';
-import { Platform, Text, StyleSheet } from 'react-native';
+import { Platform, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import { Card, Header, Row, Screen, Section } from '@/components/ui';
+import NikaoLock from '@/modules/nikao-lock';
+import { Screen, Section } from '@/components/ui';
+import { Tile, grid } from '@/components/tile';
 import { usePolicy } from '@/components/lockgate';
 import { useIsAdmin } from '@/components/nav';
-import { fonts, palette, space } from '@/constants/theme';
-import { lockLabel } from '@/services/format';
+import { fmtMin, when } from '@/services/format';
 import { store, Settings as S } from '@/services/store';
 import { isWatching } from '@/services/partner';
 import { HOSTED } from '@/services/hosted';
 
 const android = Platform.OS === 'android';
 
-/** Everything you set once and rarely open again. Loosening lives behind Lock and Partner. */
+/** The lock in a few words, for a tile. */
+const lockShort = (lock: any) =>
+  lock.type === 'none' ? 'Not locked'
+  : lock.type === 'delay' ? `Waits ${fmtMin(lock.minutes)}`
+  : lock.type === 'until' ? `Until ${when(lock.until)}`
+  : lock.type === 'random' ? `${lock.length} random characters`
+  : 'Partner approves';
+
+/** Everything you set once and rarely open again, as places with their state. Loosening lives behind Lock and Partner. */
 export default function SettingsScreen() {
   const { policy } = usePolicy();
   const admin = useIsAdmin();
   const [s, setS] = useState<S | null>(null);
   const [watching, setWatching] = useState(false);
-  useFocusEffect(useCallback(() => void Promise.all([store.settings(), isWatching()]).then(([a, w]) => (setS(a), setWatching(w))), []));
+  const [layers, setLayers] = useState(0); // Android: protection layers that are on, of 5
+  useFocusEffect(useCallback(() => {
+    Promise.all([store.settings(), isWatching()]).then(([a, w]) => (setS(a), setWatching(w)));
+    if (android) setLayers([NikaoLock.isBatteryUnrestricted(), NikaoLock.isAdminOn(), NikaoLock.isVpnOn(), NikaoLock.isNotifAccessOn(), NikaoLock.isServiceEnabled()].filter(Boolean).length);
+  }, []));
   const go = (href: string) => () => router.push(href as any);
 
   return (
-    <Screen header={<Header title="Settings" />}>
+    <Screen hero>
       <Section>Accountability</Section>
-      <Card>
-        <Row icon="people-outline" title={watching ? 'Partner view' : 'Partner'} detail={watching ? 'The people you support' : s?.token ? `${s.partnerName || 'Your partner'} approves your changes` : 'Invite someone to approve your changes'} onPress={go('/partner')} />
-        <Row icon="lock-closed-outline" title="Lock" detail={policy ? lockLabel(policy.lock) : 'Who approves loosening'} onPress={go('/lock')} />
-        <Row icon="checkmark-done-outline" title="Ask for an exception" detail="A site or word you need: your partner decides" onPress={go('/exceptions')} last={!android} />
-        {android && <Row icon="options-outline" title="Edit setup" detail="Partner, voice, scriptures, length" onPress={go('/onboarding')} last />}
-      </Card>
+      <View style={grid}>
+        {watching
+          ? <Tile small icons={['people-outline']} title="Partner view" lines={['The people you support']} onPress={go('/partner')} />
+          : <Tile small icons={['people-outline']} tone={s?.token ? 'on' : 'off'} title="Partner" lines={[s?.token ? s.partnerName || 'Connected' : 'Not set']} onPress={go('/partner')} />}
+        <Tile small icons={['lock-closed-outline']} tone={policy ? (policy.lock.type === 'none' ? 'off' : 'on') : undefined} title="Lock" lines={[policy ? lockShort(policy.lock) : '']} onPress={go('/lock')} />
+        <Tile small icons={['checkmark-done-outline']} title="Exceptions" lines={['Ask your partner']} onPress={go('/exceptions')} />
+        {android && <Tile small icons={['options-outline']} title="Edit setup" lines={['Voice, scriptures']} onPress={go('/onboarding')} />}
+      </View>
 
       <Section>Protection</Section>
-      <Card>
-        <Row icon="funnel-outline" title="Content filters" detail="Always on: adult, VPNs, SafeSearch, install guard" onPress={go('/filters')} />
-        {android && <Row icon="construct-outline" title="Protection setup" detail="Blocker, DNS filter, strict mode" onPress={go('/protection')} />}
-        <Row icon="phone-portrait-outline" title="Devices and sync" detail="Computer, iPhone, router, other browsers" onPress={go('/devices')} last />
-      </Card>
+      <View style={grid}>
+        <Tile small icons={['funnel-outline']} tone="on" title="Content filters" lines={['Always on']} onPress={go('/filters')} />
+        {android && <Tile small icons={['construct-outline']} tone={layers === 5 ? 'on' : 'warn'} title="Protection setup" lines={[`${layers} of 5 layers on`]} onPress={go('/protection')} />}
+        <Tile small icons={['phone-portrait-outline']} title="Devices and sync" lines={['Phone, computer']} onPress={go('/devices')} />
+      </View>
 
       {admin && (
         <>
           <Section>Admin</Section>
-          <Card>
-            <Row icon="key-outline" title="Admin panel" detail="Requests, global lists, block lists" onPress={go('/admin')} />
-            <Row icon="bulb-outline" title="Block suggestions" detail="Review items users suggest" onPress={go('/admin-suggestions')} last={HOSTED} />
-            {!HOSTED && <Row icon="pulse-outline" title="Safety agent" detail="Check this device for gaps" onPress={go('/safety')} last />}
-          </Card>
+          <View style={grid}>
+            <Tile small icons={['key-outline']} title="Admin panel" lines={['Requests, lists']} onPress={go('/admin')} />
+            <Tile small icons={['bulb-outline']} title="Block suggestions" lines={['Review']} onPress={go('/admin-suggestions')} />
+            {!HOSTED && <Tile small icons={['pulse-outline']} title="Safety agent" lines={['Check this device']} onPress={go('/safety')} />}
+          </View>
         </>
       )}
-      <Text style={st.foot}>Easy to block. Hard to unblock.</Text>
     </Screen>
   );
 }
-
-const st = StyleSheet.create({
-  foot: { fontFamily: fonts.regular, fontSize: 13, color: palette.textMuted, textAlign: 'center', marginTop: space.lg },
-});

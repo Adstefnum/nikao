@@ -144,7 +144,7 @@ function Tags() {
           <Switch
             value={lock}
             onValueChange={setLock}
-            trackColor={{ true: palette.accent, false: palette.cardRaised }}
+            trackColor={{ true: palette.success, false: palette.cardRaised }}
             thumbColor={palette.text}
             accessibilityLabel="Lock tags after writing"
           />

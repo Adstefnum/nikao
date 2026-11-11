@@ -28,7 +28,7 @@ const TARGETS = [
     name: 'NikaoShield',
     suffix: 'Shield',
     files: ['ShieldConfigurationExtension.swift'],
-    resources: [],
+    resources: ['shield.png'], // the emblem, shown as the shield's icon
     extension: { NSExtensionPointIdentifier: 'com.apple.ManagedSettingsUI.shield-configuration-service', NSExtensionPrincipalClass: '$(PRODUCT_MODULE_NAME).ShieldConfigurationExtension' },
     entitlements: { 'com.apple.developer.family-controls': true, 'com.apple.security.application-groups': [GROUP] },
   },

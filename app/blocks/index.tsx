@@ -1,15 +1,15 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
-import { Button, Card, EmptyState, Header, Screen, StatusChip } from '@/components/ui';
+import { Fab, Screen, Section } from '@/components/ui';
+import { Tile, grid } from '@/components/tile';
 import { usePolicy } from '@/components/lockgate';
 import { BlockSheet, blockContents, blockStatus, useAddBlock } from '@/components/blocksheet';
-import { fonts, palette, space } from '@/constants/theme';
-import { compile, ruleActive } from '@/shared/engine.js';
+import { palette, space, type } from '@/constants/theme';
+import { CATEGORIES, CORE, compile, ruleActive } from '@/shared/engine.js';
 import { describeSchedule } from '@/services/format';
 
-/** A plain list of blocks with a status chip each (AppBlock / Opal rules list). */
+/** How many blocks run now, then the list with a status light each. */
 export default function Blocks() {
   const { policy, commit, modal, busy } = usePolicy();
   const [sheet, setSheet] = useState(false);
@@ -18,42 +18,50 @@ export default function Blocks() {
   const now = Date.now();
   const rules = new Map(compile(policy).rules.map((r: any) => [r.id, r]));
 
+  const state = policy.blocks.map((b) => { const r: any = rules.get(b.id); return blockStatus(b, !!r && ruleActive(r, now), now); });
+  // Nikao's own protections: the categories on this account, then the two guards. They are set on the filters page, not here.
+  const builtin = [
+    // The core categories are on for every account, whatever the stored policy says (engine.js enforce).
+    ...Object.entries({ ...policy.categories, ...Object.fromEntries(CORE.categories.map((k: string) => [k, true])) }).filter(([k]) => k in CATEGORIES).map(([k, on]) => ({ name: (CATEGORIES as Record<string, { name: string }>)[k].name, on: !!on })),
+    { name: 'SafeSearch', on: !!policy.safeSearch },
+    { name: 'Install guard', on: !!policy.guardInstalls },
+  ];
+  const live = state.filter((s) => s.tone === 'on').length + builtin.filter((b) => b.on).length;
+
   return (
-    <Screen header={<Header title="Blocks" />} footer={<Button label="Block something" icon="add" loading={busy} onPress={() => setSheet(true)} />}>
-      {policy.blocks.length === 0 && (
-        <EmptyState icon="layers-outline" title="No blocks yet" detail="Adult content, VPNs and SafeSearch are already on for you. Add a block for anything else: an app, a site, a word, a time of day." />
-      )}
-      {policy.blocks.length > 0 && (
-        <Card>
-          {policy.blocks.map((b, i) => {
-            const r: any = rules.get(b.id);
-            const s = blockStatus(b, !!r && ruleActive(r, now), now);
-            return (
-              <Pressable key={b.id} onPress={() => router.push(`/blocks/${b.id}`)} accessibilityRole="button"
-                style={({ pressed, hovered }: any) => [st.row, i < policy.blocks.length - 1 && st.divider, (pressed || hovered) && { backgroundColor: palette.cardRaised }]}>
-                <View style={{ flex: 1, gap: 4 }}>
-                  <Text style={st.title} numberOfLines={1}>{b.name}</Text>
-                  <Text style={st.detail} numberOfLines={1}>{blockContents(b)}</Text>
-                  <Text style={st.detail} numberOfLines={1}>{describeSchedule(b)}</Text>
-                </View>
-                <StatusChip tone={s.tone} label={s.label} />
-                <Ionicons name="chevron-forward" size={18} color={palette.textMuted} />
-              </Pressable>
-            );
-          })}
-        </Card>
-      )}
-      <Text style={st.note}>Adding a block works at once. Turning one off or deleting it needs approval.</Text>
-      {sheet && <BlockSheet onClose={() => setSheet(false)} add={add} />}
+    <Screen
+      fab={<Fab label="Block something" loading={busy} onPress={() => setSheet(true)}><Image source={require('@/assets/emblem/glyph-shield.png')} style={st.fabArt} /></Fab>}
+      // The figure stays put; the list scrolls under it.
+      header={
+        <View style={st.hero}>
+          <Text style={st.caption}>Blocking now</Text>
+          <Text style={st.count}>{live}<Text style={st.of}> of {policy.blocks.length + builtin.length}</Text></Text>
+        </View>
+      }>
+      <Section>Always on</Section>
+      <View style={grid}>
+        {builtin.map((b) => (
+          <Tile key={b.name} small icons={['lock-closed-outline']} tone={b.on ? 'on' : 'off'} label={b.on ? 'On' : 'Off'} title={b.name} onPress={() => router.push('/filters')} />
+        ))}
+      </View>
+      {policy.blocks.length > 0 && <Section>Your blocks</Section>}
+      <View style={grid}>
+        {policy.blocks.map((b, i) => {
+          // What kind of thing it blocks, never which one.
+          const kinds = ([[b.blockAll, 'planet-outline'], [b.frozen, 'snow-outline'], [b.apps.length, 'apps-outline'], [b.sites.length, 'globe-outline'], [b.keywords.length, 'text-outline']] as const).filter(([on]) => on).map(([, icon]) => icon);
+          return <Tile key={b.id} icons={kinds.length ? kinds : ['ellipse-outline']} tone={state[i].tone} label={state[i].label} title={b.name} lines={[blockContents(b), describeSchedule(b)]} onPress={() => router.push(`/blocks/${b.id}`)} />;
+        })}
+      </View>
+      {sheet && <BlockSheet onClose={() => setSheet(false)} add={add} policy={policy} commit={commit} />}
       {modal}
     </Screen>
   );
 }
 
 const st = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg },
-  divider: { borderBottomWidth: 1, borderBottomColor: palette.border },
-  title: { fontFamily: fonts.semibold, fontSize: 16, color: palette.text, letterSpacing: -0.2 },
-  detail: { fontFamily: fonts.regular, fontSize: 13, color: palette.textSecondary },
-  note: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 19, color: palette.textMuted, textAlign: 'center', paddingHorizontal: space.lg },
+  hero: { alignItems: 'center', paddingTop: space.xl + space.lg, paddingBottom: space.xl },
+  caption: { ...type.detail, fontSize: 15 },
+  count: { ...type.display, marginTop: space.xs, fontVariant: ['tabular-nums'] },
+  of: { color: palette.textMuted },
+  fabArt: { width: 44, height: 44 },
 });

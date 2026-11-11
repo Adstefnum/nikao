@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Platform, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
 import NikaoLock from '@/modules/nikao-lock';
-import { Banner, Body, Button, Card, Header, Screen, Section, Toggle } from '@/components/ui';
+import { Banner, Button, Header, Screen, Section, type IconName } from '@/components/ui';
 import { usePolicy } from '@/components/lockgate';
 import { useA11yConsent } from '@/components/a11yconsent';
 import { IosProtection } from '@/components/iossetup';
-import { fonts, palette, space } from '@/constants/theme';
+import { Tile, grid } from '@/components/tile';
+import { palette, space, type } from '@/constants/theme';
 import { apply } from '@/services/policy';
 import { DeviceOnly } from '@/components/hosted';
 import { HOSTED } from '@/services/hosted';
@@ -31,6 +31,7 @@ function Protection() {
   const { policy, commit, modal, error } = usePolicy();
   const [s, setS] = useState<State>(read);
   const running = useRef(false);
+  const asked = useRef(''); // the state when the walk last opened a settings screen
   const a11y = useA11yConsent();
 
   const next = (st: State) => {
@@ -52,7 +53,12 @@ function Protection() {
         setTimeout(() => {
           const st = read();
           setS(st);
-          if (running.current) next(st);
+          if (!running.current) return;
+          // Back with nothing changed: the user left that step. Stop, or every return to Nikao opens Android settings again.
+          const sig = JSON.stringify(st);
+          if (sig === asked.current) return void (running.current = false);
+          asked.current = sig;
+          next(st);
         }, 500);
       });
       return () => sub.remove();
@@ -69,76 +75,59 @@ function Protection() {
 
   const start = () => {
     running.current = true;
-    next(read());
+    const st = read();
+    asked.current = JSON.stringify(st);
+    next(st);
     setTimeout(() => setS(read()), 800);
   };
 
+  const steps = [s.battery, s.admin, s.vpn, s.notif, s.a11y];
+  const on = steps.filter(Boolean).length;
+
   return (
     <Screen header={<Header title="Protection setup" />}>
+      <View style={st.hero}>
+        <Text style={st.caption}>Protection layers on</Text>
+        <Text style={st.count}>{on}<Text style={st.of}> of {steps.length}</Text></Text>
+        {!done && <Button label="Turn on protection" onPress={start} />}
+      </View>
       <Banner kind="error">{error}</Banner>
-      {done ? (
-        <Banner kind="success" icon="shield-checkmark">Protection is on. Adult sites, VPNs, proxies and new browsers are blocked, with HaGeZi's lists kept up to date.</Banner>
-      ) : (
-        <Card style={{ padding: space.lg, gap: space.md }}>
-          <Body>Android asks you to allow five things. Tap the button, allow each one, and come back. Nikao moves to the next step by itself.</Body>
-          <Button label="Turn on protection" icon="shield-checkmark-outline" onPress={start} />
-        </Card>
-      )}
-      <Step ok={s.battery} title="Always running" detail="Battery saver can't stop the blocker or the DNS filter." onPress={() => NikaoLock.requestBatteryUnrestricted()} />
-      <Step ok={s.admin} title="Uninstall protection" detail="Android won't uninstall Nikao while this is on. Tap Activate." onPress={() => NikaoLock.requestAdmin()} />
-      <Step ok={s.vpn} title="DNS filter" detail="Nikao's own VPN filters DNS for every app. Only DNS goes through it, not your traffic." onPress={() => (NikaoLock.startVpn(), setTimeout(() => setS(read()), 800))} />
-      <Step ok={s.notif} title="Notification filter" detail="Removes notifications from blocked apps and ones with blocked words in them. Find Nikao and switch it on." onPress={() => NikaoLock.openNotifAccessSettings()} />
-      <Step
-        ok={s.a11y}
-        title="Blocker"
-        detail="Find Nikao blocker and switch it on. If it already shows on, switch it off and on again (Android stops it after a crash). If the switch is grey (Android 13+), open App info → ⋮ → Allow restricted settings, then try again."
-        onPress={a11y.open}
-        extra={!s.a11y ? { label: 'App info (restricted settings)', onPress: () => NikaoLock.openAppInfo() } : undefined}
-      />
 
+      {/* One tile a layer. A tile that is off turns its layer on; the light says the rest. */}
+      <View style={grid}>
+        <Layer ok={s.battery} icon="battery-charging-outline" title="Always running" onPress={() => NikaoLock.requestBatteryUnrestricted()} />
+        <Layer ok={s.admin} icon="trash-bin-outline" title="Uninstall protection" onPress={() => NikaoLock.requestAdmin()} />
+        <Layer ok={s.vpn} icon="git-network-outline" title="DNS filter" onPress={() => (NikaoLock.startVpn(), setTimeout(() => setS(read()), 800))} />
+        <Layer ok={s.notif} icon="notifications-off-outline" title="Notification filter" onPress={() => NikaoLock.openNotifAccessSettings()} />
+        <Layer ok={s.a11y} icon="shield-outline" title="Blocker" onPress={a11y.open} />
+        {/* Android 13+ greys the blocker's switch until restricted settings are allowed in App info. */}
+        {!s.a11y && <Tile small icons={['help-circle-outline']} title="Switch is grey?" lines={['Restricted settings']} onPress={() => NikaoLock.openAppInfo()} />}
+      </View>
+
+      {/* A line and more air: what follows is optional, not one of the five layers. */}
+      <View style={st.rule} />
       <Section>Extra hold</Section>
-      <Card style={{ padding: space.lg, gap: space.md }}>
-        <Body muted>VPN settings → gear next to Nikao → Always-on VPN and Block connections without VPN. Android only lets you switch these on by hand.</Body>
-        <Button label="Open VPN settings" kind="secondary" onPress={() => NikaoLock.openVpnSettings()} />
-        <Button label='Add the "Block this" tile' kind="ghost" icon="add-circle-outline" onPress={() => NikaoLock.addTile()} />
-      </Card>
-
-      <Section>Strict mode</Section>
-      <Card>
-        <Toggle
-          title="Strict mode"
-          detail="Closes Settings screens that could turn Nikao off: its app info and uninstall, the accessibility switch, VPN, Private DNS, developer options and safe mode. Turns on by itself when setup is done."
-          value={policy.strict}
-          disabled={!s.a11y}
-          onChange={(strict) => commit({ ...policy, strict })}
-          last
-        />
-      </Card>
+      <View style={grid}>
+        {/* Strict mode works through the blocker, so it waits for it: until then the tile says so and a tap starts the blocker step. Turning it off goes through the lock. */}
+        <Tile small icons={['lock-closed-outline']} tone={policy.strict ? 'on' : 'off'} title="Strict mode" lines={[!s.a11y ? 'Turn on the Blocker first' : policy.strict ? 'On' : 'Tap to turn on']} onPress={s.a11y ? () => commit({ ...policy, strict: !policy.strict }) : a11y.open} />
+        <Tile small icons={['infinite-outline']} title="Always-on VPN" lines={['Set it by hand']} onPress={() => NikaoLock.openVpnSettings()} />
+        <Tile small icons={['add-circle-outline']} title="Quick tile" lines={['Add "Block this"']} onPress={() => NikaoLock.addTile()} />
+      </View>
       {modal}
       {a11y.modal}
     </Screen>
   );
 }
 
-function Step({ ok, title, detail, onPress, extra }: { ok: boolean; title: string; detail: string; onPress: () => void; extra?: { label: string; onPress: () => void } }) {
-  return (
-    <Card style={{ padding: space.lg, gap: space.md }}>
-      <View style={st.head}>
-        <View style={[st.badge, { backgroundColor: ok ? palette.success : palette.error }]}>
-          <Ionicons name={ok ? 'checkmark' : 'close'} size={16} color={palette.onAccent} />
-        </View>
-        <Text style={st.title}>{title}</Text>
-        {!ok && <Text style={st.fix} onPress={onPress}>Fix</Text>}
-      </View>
-      <Body muted>{detail}</Body>
-      {extra && <Button label={extra.label} kind="ghost" onPress={extra.onPress} />}
-    </Card>
-  );
-}
+/** One protection layer: its light and its name. While it is off, a tap turns it on. */
+const Layer = ({ ok, icon, title, onPress }: { ok: boolean; icon: IconName; title: string; onPress: () => void }) => (
+  <Tile small icons={[icon]} tone={ok ? 'on' : 'warn'} title={title} lines={[ok ? 'On' : 'Tap to turn on']} onPress={ok ? undefined : onPress} />
+);
 
 const st = StyleSheet.create({
-  head: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  badge: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
-  title: { flex: 1, fontFamily: fonts.semibold, fontSize: 17, color: palette.text },
-  fix: { fontFamily: fonts.semibold, fontSize: 15, color: palette.accent, padding: space.xs },
+  hero: { alignItems: 'center', gap: space.xs, paddingTop: space.sm, paddingBottom: space.lg },
+  caption: { ...type.detail, fontSize: 15 },
+  count: { ...type.display, fontVariant: ['tabular-nums'], marginBottom: space.lg },
+  of: { color: palette.textMuted },
+  rule: { height: StyleSheet.hairlineWidth, backgroundColor: palette.borderStrong, marginTop: space.xl, marginBottom: space.sm },
 });
