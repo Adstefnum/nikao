@@ -446,3 +446,16 @@ const s = StyleSheet.create({
   fab: { position: 'absolute', right: space.xl, bottom: space.xl, width: 60, height: 60, borderRadius: 30, backgroundColor: palette.accent, alignItems: 'center', justifyContent: 'center', boxShadow: '0px 12px 28px rgba(0, 0, 0, 0.45)' },
   empty: { alignItems: 'center', gap: space.xs, paddingVertical: space.xxxl, paddingHorizontal: space.xl },
 });
+
+/** A small pill for one choice of a few (a time, a radius). `on` marks the chosen one. Wrap chips in a View with the `chips` style. */
+export const Chip = ({ label, on, onPress }: { label: string; on?: boolean; onPress: () => void }) => (
+  <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: !!on }} style={({ pressed }) => [chip.chip, on && chip.on, pressed && { opacity: 0.8 }]}>
+    <Text style={[chip.text, on && { color: palette.onAccent }]}>{label}</Text>
+  </Pressable>
+);
+export const chips = { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm } as const;
+const chip = StyleSheet.create({
+  chip: { paddingHorizontal: space.lg, paddingVertical: space.sm + 2, borderRadius: radius.pill, backgroundColor: palette.card, borderWidth: 1, borderColor: palette.border },
+  on: { backgroundColor: palette.accent, borderColor: palette.accent },
+  text: { fontFamily: fonts.semibold, fontSize: 14, color: palette.text },
+});

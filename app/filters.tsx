@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { fonts, palette, space } from '@/constants/theme';
-import { Banner, Body, Button, Card, Choice, Header, ListEditor, Screen, Section, Toggle } from '@/components/ui';
+import { palette, space, type } from '@/constants/theme';
+import { Tile, grid } from '@/components/tile';
+import { Banner, Body, Button, Card, Choice, Header, ListEditor, Screen, Section, Toggle, type IconName } from '@/components/ui';
 import { usePolicy } from '@/components/lockgate';
 import { useIsAdmin } from '@/components/nav';
 import { router } from 'expo-router';
@@ -31,40 +31,23 @@ export default function Filters() {
     // New list subscriptions: fetch them now rather than on the daily refresh.
     if (r?.status === 'applied' && Platform.OS === 'android') apply(r.policy, true);
   };
+  const open = (policy?.installsOpenUntil ?? 0) > Date.now();
+  // The filters that the person chose (onboarding goals, or the admin's switches); the core ones are listed apart.
+  const chosen = Object.entries(CATEGORIES as Record<string, { name: string }>).filter(([k]) => !CORE.categories.includes(k) && (p.categories as Record<string, boolean>)[k]).map(([, c]) => c.name);
   const custom = p.lists.filter((u) => !LIST_PRESETS.some((l: any) => l.url === u));
 
   return (
     <Screen header={<Header title="Content filters" />} footer={admin ? <Button label="Save" icon="checkmark" loading={busy} onPress={save} /> : undefined}>
       <Banner kind="error">{error}</Banner>
-      <Section>Always on</Section>
-      <Card>
-        {CORE_ROWS.map(([title, detail], i) => (
-          <View key={title} style={[st.core, i < CORE_ROWS.length - 1 && st.divider]}>
-            <View style={st.coreIcon}><Ionicons name="lock-closed" size={16} color={palette.accent} /></View>
-            <View style={{ flex: 1 }}>
-              <Text style={st.coreTitle}>{title}</Text>
-              <Text style={st.coreDetail}>{detail}</Text>
-            </View>
-          </View>
-        ))}
-      </Card>
-      <Body muted>No lock, wait or partner code can turn these off.</Body>
-
-      <Section>Installing apps</Section>
-      <Body muted>
-        {(policy?.installsOpenUntil ?? 0) > Date.now()
-          ? `Install window open until ${new Date(policy!.installsOpenUntil).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. Updates always work.`
-          : 'The store stays open, but new apps need a 15-minute install window. It opens after your lock (wait or partner). Apps in blocked categories never install. Updates always work.'}
-      </Body>
-      <Button label="Ask for an install window" kind="secondary" icon="download-outline" loading={busy} onPress={() => policy && commit({ ...policy, installsOpenUntil: installWindow(policy) })} />
-
-      {!admin && (
-        <>
-          <Section>Something blocked that you need?</Section>
-          <Body muted>Nikao keeps these lists up to date for you. If a site or word you need is blocked, ask for an exception.</Body>
-          <Button label="Request an exception" kind="secondary" icon="checkmark-done-outline" onPress={() => router.push('/exceptions')} />
-        </>
-      )}
+      {/* Admin only (Settings → Admin): what always holds, then the switches. Users see the same tiles on Blocks. */}
+      <View style={st.hero}>
+        <Text style={st.caption}>Always on</Text>
+        <Text style={st.count}>{CORE_TILES.length + chosen.length}<Text style={{ color: palette.textMuted }}> filters</Text></Text>
+      </View>
+      <View style={grid}>
+        {CORE_TILES.map(([icon, title, detail]) => <Tile key={title} small icons={[icon]} tone="on" title={title} lines={[detail]} />)}
+        {chosen.map((name) => <Tile key={name} small icons={['funnel-outline']} tone="on" title={name} lines={['You chose this']} />)}
+      </View>
 
       {admin && (<>
 
@@ -114,19 +97,17 @@ export default function Filters() {
   );
 }
 
-const CORE_ROWS = [
-  ['Adult content', 'Built-in sites, words and search terms, plus big community lists'],
-  ['VPNs, proxies and private DNS', 'The usual ways around a filter'],
-  ['SafeSearch', 'Google, Bing, DuckDuckGo, Brave, Yandex, Pixabay; the setting to turn it off or blur is blocked'],
-  ['YouTube Restricted Mode, strict', 'In the YouTube app and every browser; the switch is locked'],
-  ['Install guard', 'No VPN, proxy, browser or blocked-category apps; no apps from files'],
-  ['Browsers Nikao cannot read', 'Closed on the computer, blocked on the phone'],
-] as const;
+const CORE_TILES: [IconName, string, string][] = [
+  ['eye-off-outline', 'Adult content', 'Sites, words, searches'],
+  ['git-network-outline', 'VPNs and proxies', 'Ways around a filter'],
+  ['search-outline', 'SafeSearch', 'Locked on'],
+  ['logo-youtube', 'YouTube Restricted', 'Strict, locked on'],
+  ['download-outline', 'Install guard', 'No bypass apps'],
+  ['globe-outline', 'Unreadable browsers', 'Blocked'],
+];
 
 const st = StyleSheet.create({
-  core: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.md },
-  divider: { borderBottomWidth: 1, borderBottomColor: palette.border },
-  coreIcon: { width: 32, height: 32, borderRadius: 10, backgroundColor: palette.accentSoft, alignItems: 'center', justifyContent: 'center' },
-  coreTitle: { fontFamily: fonts.medium, fontSize: 15, color: palette.text },
-  coreDetail: { fontFamily: fonts.regular, fontSize: 13, color: palette.textSecondary, marginTop: 2 },
+  hero: { alignItems: 'center', gap: space.xs, paddingTop: space.sm, paddingBottom: space.lg },
+  caption: { ...type.detail, fontSize: 15 },
+  count: { ...type.display, fontVariant: ['tabular-nums'] },
 });

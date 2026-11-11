@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Banner, Button, Choice, Field, Header, ListEditor, Screen, Section, Subtitle } from '@/components/ui';
+import { Banner, Button, Chip, Field, Header, ListEditor, Screen, Section, chips, type IconName } from '@/components/ui';
+import { Tile, grid } from '@/components/tile';
 import { usePolicy } from '@/components/lockgate';
-import { fonts, palette, space } from '@/constants/theme';
+import { space, type } from '@/constants/theme';
 import { CATEGORIES, newBlock } from '@/shared/engine.js';
 import { fmtMin } from '@/services/format';
-import { HOSTED } from '@/services/hosted';
 
 const DURATIONS = [25, 60, 120, 240, 480, 1440];
 const PICKS = ['social', 'video', 'gaming', 'news', 'shopping', 'dating'] as const;
@@ -36,42 +36,38 @@ export default function Quick() {
     if (r?.status === 'applied') router.back();
   };
 
+  const what = frozen ? (Platform.OS === 'web' ? 'Freeze the computer for' : 'Freeze the phone for') : 'Block for';
+
   return (
-    <Screen header={<Header title={frozen ? (HOSTED ? 'Freeze devices' : Platform.OS === 'web' ? 'Freeze computer' : 'Freeze phone') : 'Quick block'} />} footer={<Button label={`Start for ${fmtMin(mins)}`} icon={frozen ? 'snow' : 'flash'} loading={busy} onPress={start} />}>
-      {frozen ? (
-        <Subtitle>
-          Everything is locked for the time you pick. {Platform.OS === 'web' ? 'The computer locks its screen again and again' : 'Only calls, WhatsApp and Nikao open'}. It can't be stopped early unless your lock allows it.
-        </Subtitle>
-      ) : (
-        <Subtitle>Starts now. Ending it early counts as loosening, so your lock decides.</Subtitle>
-      )}
+    <Screen header={<Header title={frozen ? 'Freeze' : 'Quick block'} />} footer={<Button label="Start" icon={frozen ? 'snow' : 'flash'} loading={busy} onPress={start} />}>
+      <View style={st.hero}>
+        <Text style={st.caption}>{what}</Text>
+        <Text style={st.count}>{fmtMin(mins)}</Text>
+        {/* Frozen: what still opens. */}
+        {frozen && Platform.OS !== 'web' && <Text style={st.caption}>Calls, WhatsApp and Nikao stay open</Text>}
+      </View>
       <Banner kind="error">{error}</Banner>
 
-      <Section>How long</Section>
-      <View style={st.wrap}>
-        {DURATIONS.map((d) => (
-          <Choice key={d} title={fmtMin(d)} selected={!custom && minutes === d} onPress={() => (setMinutes(d), setCustom(''))} style={st.half} />
-        ))}
+      <View style={[chips, { justifyContent: 'center' }]}>
+        {DURATIONS.map((d) => <Chip key={d} label={fmtMin(d)} on={!custom && minutes === d} onPress={() => (setMinutes(d), setCustom(''))} />)}
       </View>
-      <Field label="Or minutes" value={custom} onChangeText={(t) => setCustom(t.replace(/\D/g, ''))} keyboardType="number-pad" placeholder="e.g. 90" />
+      <Field label="Or minutes" value={custom} onChangeText={(t) => setCustom(t.replace(/\D/g, ''))} keyboardType="number-pad" placeholder="90" />
 
       {!frozen && (
         <>
-          <Section>What to block</Section>
-          <Choice multi title="The whole internet" detail="Only Nikao's own services stay reachable." selected={blockAll} onPress={() => setBlockAll(!blockAll)} />
-          {!blockAll &&
-            PICKS.map((k) => (
-              <Choice
-                key={k}
-                multi
-                title={(CATEGORIES as any)[k].name}
-                detail={(CATEGORIES as any)[k].description}
-                selected={picks.includes(k)}
-                onPress={() => setPicks(picks.includes(k) ? picks.filter((x) => x !== k) : [...picks, k])}
-              />
+          <Section>What</Section>
+          <View style={grid}>
+            <Pick icon="globe-outline" title="The whole internet" on={blockAll} onPress={() => setBlockAll(!blockAll)} />
+            {!blockAll && PICKS.map((k) => (
+              <Pick key={k} icon={ICONS[k]} title={(CATEGORIES as any)[k].name} on={picks.includes(k)} onPress={() => setPicks(picks.includes(k) ? picks.filter((x) => x !== k) : [...picks, k])} />
             ))}
-          <Text style={st.label}>Also block these sites</Text>
-          <ListEditor items={sites} onChange={setSites} placeholder="example.com" />
+          </View>
+          {!blockAll && (
+            <>
+              <Section>Sites too</Section>
+              <ListEditor items={sites} onChange={setSites} placeholder="example.com" />
+            </>
+          )}
         </>
       )}
       {modal}
@@ -79,8 +75,15 @@ export default function Quick() {
   );
 }
 
+const ICONS: Record<(typeof PICKS)[number], IconName> = { social: 'chatbubbles-outline', video: 'film-outline', gaming: 'game-controller-outline', news: 'newspaper-outline', shopping: 'bag-handle-outline', dating: 'heart-outline' };
+
+/** One thing to block, as a tile: its light is on while it is chosen. */
+const Pick = ({ icon, title, on, onPress }: { icon: IconName; title: string; on: boolean; onPress: () => void }) => (
+  <Tile small icons={[icon]} tone={on ? 'on' : 'off'} title={title} onPress={onPress} />
+);
+
 const st = StyleSheet.create({
-  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  half: { width: '48%' },
-  label: { fontFamily: fonts.medium, fontSize: 13, color: palette.textSecondary },
+  hero: { alignItems: 'center', gap: space.xs, paddingTop: space.sm, paddingBottom: space.md },
+  caption: { ...type.detail, fontSize: 15 },
+  count: { ...type.display, fontVariant: ['tabular-nums'] },
 });

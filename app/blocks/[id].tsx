@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { PermissionsAndroid, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Banner, Body, Button, Choice, Field, Header, ListEditor, Screen, Toggle } from '@/components/ui';
+import { Banner, Body, Button, Choice, Field, Header, ListEditor, Screen, Toggle, Chip } from '@/components/ui';
 import NikaoLock from '@/modules/nikao-lock';
 import { usePolicy } from '@/components/lockgate';
 import { useIsAdmin } from '@/components/nav';
@@ -224,12 +224,6 @@ const LOCKS: { title: string; days: number }[] = [
   { title: 'Locked for 30 days', days: 30 },
 ];
 
-const Chip = ({ label, on, onPress }: { label: string; on?: boolean; onPress: () => void }) => (
-  <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: !!on }} style={({ pressed }) => [st.chip, on && st.chipOn, pressed && { opacity: 0.8 }]}>
-    <Text style={[st.chipText, on && { color: palette.onAccent }]}>{label}</Text>
-  </Pressable>
-);
-
 const st = StyleSheet.create({
   name: { ...type.title, paddingHorizontal: space.xl, paddingVertical: space.sm },
   tabs: { paddingHorizontal: space.xl, gap: 18, paddingTop: space.sm },
@@ -237,7 +231,6 @@ const st = StyleSheet.create({
   tabText: { ...type.row, fontSize: 16, color: palette.textMuted },
   tabLine: { height: 2, borderRadius: 1, backgroundColor: 'transparent' },
   note: { ...type.detail, color: palette.textMuted },
-  chipOn: { backgroundColor: palette.accent, borderColor: palette.accent },
   pickRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg, borderRadius: radius.md, backgroundColor: palette.card },
   label: { ...type.caption, marginTop: space.md },
   pickText: { flex: 1, fontFamily: fonts.semibold, fontSize: 16, color: palette.text },
@@ -249,6 +242,4 @@ const st = StyleSheet.create({
   times: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   time: { flex: 1, height: 44, fontFamily: fonts.medium, fontSize: 16, color: palette.text, textAlign: 'center', backgroundColor: palette.well, borderRadius: radius.md, borderWidth: 1, borderColor: palette.border },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  chip: { paddingHorizontal: space.lg, paddingVertical: space.sm + 2, borderRadius: radius.pill, backgroundColor: palette.card, borderWidth: 1, borderColor: palette.border },
-  chipText: { fontFamily: fonts.semibold, fontSize: 14, color: palette.text },
 });

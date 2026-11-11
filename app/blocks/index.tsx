@@ -41,7 +41,7 @@ export default function Blocks() {
       <Section>Always on</Section>
       <View style={grid}>
         {builtin.map((b) => (
-          <Tile key={b.name} small icons={['lock-closed-outline']} tone={b.on ? 'on' : 'off'} label={b.on ? 'On' : 'Off'} title={b.name} onPress={() => router.push('/filters')} />
+          <Tile key={b.name} small icons={['lock-closed-outline']} tone={b.on ? 'on' : 'off'} label={b.on ? 'On' : 'Off'} title={b.name} />
         ))}
       </View>
       {policy.blocks.length > 0 && <Section>Your blocks</Section>}

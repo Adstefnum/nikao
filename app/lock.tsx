@@ -1,11 +1,12 @@
 import { useCallback, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import { Banner, Body, Button, Card, Choice, Header, Screen, Section } from '@/components/ui';
+import { Banner, Button, Choice, Header, Screen } from '@/components/ui';
+import { Tile, grid } from '@/components/tile';
 import { usePolicy } from '@/components/lockgate';
 import { useIsAdmin } from '@/components/nav';
-import { fonts, palette, space } from '@/constants/theme';
-import { lockLabel, when } from '@/services/format';
+import { palette, radius, space, type } from '@/constants/theme';
+import { when } from '@/services/format';
 import { exceptions, type Policy, type SelfChange } from '@/services/policy';
 import { store } from '@/services/store';
 
@@ -40,61 +41,54 @@ export default function LockScreen() {
   const chosen = (pick ?? lock) as any;
   const cancelPending = () => commit({ ...policy, pending: null });
 
+  const dated = lock.type === 'until';
+
   return (
     <Screen
       header={<Header title="Lock" />}
       footer={admin && pick ? <Button label="Save lock" icon="lock-closed" loading={busy} onPress={async () => { if (await commit({ ...policy, lock: pick })) setPick(null); }} /> : undefined}
     >
+      {/* What stands between the person and a looser block: the partner, a day's wait, or a date. */}
+      <View style={st.hero}>
+        <Text style={st.caption}>{dated ? 'Nothing loosens before' : 'To loosen a block, you need'}</Text>
+        <Text style={st.figure}>{dated ? new Date(lock.until).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : partner?.linked ? 'Your partner' : '24 hours'}</Text>
+      </View>
       <Banner kind="error">{error}</Banner>
-      <Card style={{ padding: space.lg, gap: space.sm }}>
-        <Text style={st.now}>{lockLabel(lock)}</Text>
-        <Body>Your accountability partner approves every change that loosens your blocks.</Body>
-        <Body muted>
-          This covers removing or pausing a block, shortening a timer, an install window and changing your partner. Nikao sends your partner the list
-          on WhatsApp with a code. No code, no change. Adding blocks always works at once.
-        </Body>
-      </Card>
 
-      <Section>Your partner</Section>
-      {partner?.linked ? (
-        <Banner kind="success" icon="people">{partner.name ? `${partner.name} approves your changes.` : 'Your partner approves your changes.'}</Banner>
-      ) : (
-        <>
-          <Banner kind="error" icon="people-outline">No partner yet. You approve changes yourself: you type a sentence, and the change applies after 24 hours. A partner is stronger.</Banner>
-          <Button label="Add a partner" icon="people-outline" onPress={() => router.push('/onboarding')} />
-        </>
-      )}
-
-      <Section>Something blocked that you need?</Section>
-      <Body muted>Ask for an exception. Your partner decides.</Body>
-      <Button label="Request an exception" kind="secondary" icon="checkmark-done-outline" onPress={() => router.push('/exceptions')} />
+      <View style={grid}>
+        <Tile small icons={['people-outline']} tone={partner?.linked ? 'on' : 'warn'} title="Partner" lines={[partner?.linked ? 'Approves your changes' : 'Not set']} onPress={() => router.push('/partner')} />
+        <Tile small icons={['checkmark-done-outline']} title="Exception" lines={['Ask for a site or word']} onPress={() => router.push('/exceptions')} />
+      </View>
 
       {policy.pending && (
         <>
-          <Section>Waiting to apply</Section>
-          <Card style={{ padding: space.lg, gap: space.sm }}>
-            {policy.pending.reasons.map((r) => <Text key={r} style={st.reason}>• {r}</Text>)}
-            <Body muted>Applies {when(policy.pending.applyAt)}.</Body>
-            <Button label="Cancel these changes" kind="secondary" onPress={cancelPending} />
-          </Card>
+          <Head right={when(policy.pending.applyAt)}>Waiting to apply</Head>
+          <View style={st.rows}>
+            {policy.pending.reasons.map((r) => <View key={r} style={st.row}><Text style={st.rowText} numberOfLines={2}>{r}</Text></View>)}
+          </View>
+          <View style={st.center}><Button label="Cancel" kind="secondary" onPress={cancelPending} /></View>
         </>
       )}
 
       {history.length > 0 && (
         <>
-          <Section>Changes you approved yourself</Section>
-          <Card style={{ padding: space.lg, gap: space.sm }}>
-            {history.map((h) => <Body key={h.at} muted>{when(h.at)}: {h.reasons.join(', ')}</Body>)}
-          </Card>
+          <Head>Approved by you</Head>
+          <View style={st.rows}>
+            {history.map((h) => (
+              <View key={h.at} style={st.row}>
+                <Text style={st.rowText} numberOfLines={2}>{h.reasons.join(', ')}</Text>
+                <Text style={st.rowTime}>{when(h.at)}</Text>
+              </View>
+            ))}
+          </View>
         </>
       )}
 
       {admin && (
         <>
-          <Section>Admin: date lock on top</Section>
-          <Body muted>Nothing can be loosened before the date, not even with the partner's code. Afterwards the partner lock stays.</Body>
-          <Choice title="Partner approves (no date)" selected={chosen.type === 'partner'} onPress={() => setPick({ type: 'partner' })} />
-          <View style={st.grid}>
+          <Head>Admin: date lock</Head>
+          <View style={grid}>
+            <Choice title="No date" selected={chosen.type === 'partner'} onPress={() => setPick({ type: 'partner' })} style={st.cell} />
             {UNTIL_DAYS.map((d) => {
               const until = new Date(Date.now() + d * 86_400_000).setHours(23, 59, 0, 0);
               return <Choice key={d} title={`${d} days`} selected={chosen.type === 'until' && Math.abs(chosen.until - until) < 60_000} onPress={() => setPick({ type: 'until', until })} style={st.cell} />;
@@ -107,9 +101,23 @@ export default function LockScreen() {
   );
 }
 
+/** A section name, with an optional short figure at the right. */
+const Head = ({ children, right }: { children: string; right?: string }) => (
+  <View style={st.head}>
+    <Text style={type.caption}>{children}</Text>
+    {!!right && <Text style={[type.caption, { color: palette.textSecondary }]}>{right}</Text>}
+  </View>
+);
+
 const st = StyleSheet.create({
-  now: { fontFamily: fonts.bold, fontSize: 18, color: palette.accent },
-  reason: { fontFamily: fonts.medium, fontSize: 14, color: palette.error },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  cell: { width: '48%' },
+  hero: { alignItems: 'center', gap: space.xs, paddingTop: space.sm, paddingBottom: space.lg },
+  caption: { ...type.detail, fontSize: 15 },
+  figure: { ...type.display, fontSize: 48, lineHeight: 56, letterSpacing: -1.6 },
+  head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginTop: space.lg, marginBottom: -space.xs },
+  rows: { gap: 6 },
+  row: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.sm, borderRadius: radius.md - 4, backgroundColor: palette.card },
+  rowText: { ...type.row, fontSize: 15, flex: 1 },
+  rowTime: { ...type.caption, fontSize: 12 },
+  center: { alignItems: 'center' },
+  cell: { width: '48.2%' },
 });

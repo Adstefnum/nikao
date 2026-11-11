@@ -3,7 +3,7 @@ import { FlatList, Image, Modal, Platform, Pressable, StyleSheet, Text, TextInpu
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import NikaoLock, { InstalledApp } from '@/modules/nikao-lock';
-import { Button } from '@/components/ui';
+import { Button, Chip } from '@/components/ui';
 import { fonts, palette, radius, space } from '@/constants/theme';
 import { ANDROID_BROWSERS, CATEGORIES } from '@/shared/engine.js';
 
@@ -60,16 +60,10 @@ export function AppPicker({ selected, onDone, onClose }: { selected: string[]; o
           <Pressable onPress={onClose} hitSlop={12} accessibilityLabel="Close">
             <Ionicons name="close" size={26} color={palette.text} />
           </Pressable>
-          <Text style={st.title}>Choose apps</Text>
-          <Text style={st.count}>{sel.size}</Text>
+          <TextInput value={q} onChangeText={setQ} placeholder="Search apps" placeholderTextColor={palette.textMuted} style={st.search} autoCorrect={false} />
         </View>
-        <TextInput value={q} onChangeText={setQ} placeholder="Search apps" placeholderTextColor={palette.textMuted} style={st.search} autoCorrect={false} />
         <View style={st.filters}>
-          {FILTERS.map((f) => (
-            <Pressable key={f} onPress={() => setFilter(f)} style={[st.filter, filter === f && st.filterOn]}>
-              <Text style={[st.filterText, filter === f && { color: palette.onAccent }]}>{f}</Text>
-            </Pressable>
-          ))}
+          {FILTERS.map((f) => <Chip key={f} label={f === 'Selected' ? `Selected ${sel.size}` : f} on={filter === f} onPress={() => setFilter(f)} />)}
         </View>
         <FlatList
           data={shown}
@@ -80,7 +74,7 @@ export function AppPicker({ selected, onDone, onClose }: { selected: string[]; o
           renderItem={({ item }) => <AppRow app={item} on={sel.has(item.id)} onPress={() => toggle(item.id)} />}
         />
         <View style={st.footer}>
-          <Button label={`Block ${sel.size} app${sel.size === 1 ? '' : 's'}`} onPress={() => onDone([...sel])} />
+          <Button label={sel.size ? `Block ${sel.size}` : 'Done'} icon="checkmark" onPress={() => onDone([...sel])} />
         </View>
       </SafeAreaView>
     </Modal>
@@ -111,20 +105,15 @@ const AppRow = memo(function AppRow({ app, on, onPress }: { app: InstalledApp; o
 const st = StyleSheet.create({
   screen: { flex: 1, backgroundColor: palette.bg },
   top: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg },
-  title: { flex: 1, fontFamily: fonts.bold, fontSize: 20, color: palette.text },
-  count: { fontFamily: fonts.semibold, fontSize: 16, color: palette.accent },
-  search: { marginHorizontal: space.lg, height: 48, borderRadius: radius.md, backgroundColor: palette.card, borderWidth: 1, borderColor: palette.border, paddingHorizontal: space.lg, color: palette.text, fontFamily: fonts.regular, fontSize: 16 },
-  filters: { flexDirection: 'row', gap: space.sm, padding: space.lg },
-  filter: { paddingHorizontal: space.md, paddingVertical: 6, borderRadius: radius.pill, backgroundColor: palette.card, borderWidth: 1, borderColor: palette.border },
-  filterOn: { backgroundColor: palette.accent, borderColor: palette.accent },
-  filterText: { fontFamily: fonts.medium, fontSize: 13, color: palette.text },
+  search: { flex: 1, height: 48, borderRadius: radius.md, backgroundColor: palette.card, borderWidth: 1, borderColor: palette.border, paddingHorizontal: space.lg, color: palette.text, fontFamily: fonts.regular, fontSize: 16 },
+  filters: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, paddingHorizontal: space.lg, paddingBottom: space.md },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.sm + 2 },
   icon: { width: 40, height: 40, borderRadius: 10 },
   iconBlank: { backgroundColor: palette.card, alignItems: 'center', justifyContent: 'center' },
-  label: { fontFamily: fonts.semibold, fontSize: 15, color: palette.text },
+  label: { fontFamily: fonts.medium, fontSize: 16, color: palette.text },
   meta: { fontFamily: fonts.regular, fontSize: 12, color: palette.textSecondary, marginTop: 2 },
   tick: { width: 24, height: 24, borderRadius: 7, borderWidth: 1.5, borderColor: palette.borderStrong, alignItems: 'center', justifyContent: 'center' },
   tickOn: { backgroundColor: palette.accent, borderColor: palette.accent },
   empty: { fontFamily: fonts.regular, fontSize: 15, color: palette.textSecondary, textAlign: 'center', padding: space.xxl },
-  footer: { padding: space.lg },
+  footer: { padding: space.lg, alignItems: 'center' },
 });

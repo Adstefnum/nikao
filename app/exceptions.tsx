@@ -1,16 +1,17 @@
 import { useCallback, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import { Banner, Body, Button, Card, Choice, EmptyState, Field, Header, Screen, Section } from '@/components/ui';
-import { fonts, palette, radius, space } from '@/constants/theme';
+import { Banner, Button, Choice, Fab, Field, Header, Screen, Sheet } from '@/components/ui';
+import { BarsGhost } from '@/components/bars';
+import { fonts, palette, radius, space, type } from '@/constants/theme';
 import { when } from '@/services/format';
 import { exceptions, type ExceptionRequest } from '@/services/policy';
 
 const STATUS: Record<ExceptionRequest['status'], { label: string; color: string }> = {
-  'pending-admin': { label: 'Nikao is checking it', color: palette.textSecondary },
+  'pending-admin': { label: 'Nikao checks it', color: palette.textSecondary },
   denied: { label: 'Not approved', color: palette.error },
   approved: { label: 'Waiting for your partner', color: palette.accent },
-  'self-pending': { label: 'You approved it: it applies after 24 hours', color: palette.accent },
+  'self-pending': { label: 'Applies after 24 hours', color: palette.accent },
   applied: { label: 'Allowed', color: palette.success },
 };
 
@@ -30,6 +31,7 @@ export default function Exceptions() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [sent, setSent] = useState(false);
+  const [asking, setAsking] = useState(false);
 
   const reload = useCallback(() => {
     exceptions.list().then((r) => (setList(r), setLoadError('')), (e) => setLoadError(e.message));
@@ -45,6 +47,7 @@ export default function Exceptions() {
       setSentence('');
       setReason('');
       setSent(true);
+      setAsking(false);
       reload();
     } catch (e: any) {
       setError(e.message);
@@ -53,54 +56,51 @@ export default function Exceptions() {
     }
   };
 
+  const self = !!list && !list.hasPartner;
+  const allowed = list?.requests.filter((r) => r.status === 'applied').length ?? 0;
+
   return (
-    <Screen header={<Header title="Exceptions" />}>
-      <Body muted>Nikao chooses what to block, so you do not have to. If something blocked is a site or a word you really need, ask here. Your accountability partner decides: they get a code on WhatsApp and see the request in their Nikao app.</Body>
+    <Screen header={<Header title="Exceptions" />} fab={!loadError && <Fab label="Ask for an exception" onPress={() => (setSent(false), setAsking(true))} />}>
+      <View style={st.hero}>
+        <Text style={st.caption}>Exceptions</Text>
+        <Text style={st.count}>{allowed}<Text style={{ color: palette.textMuted }}> allowed</Text></Text>
+      </View>
       {!!loadError && (
         <>
           <Banner kind="error">{loadError}</Banner>
-          <Button label="Set up sync" kind="secondary" icon="laptop-outline" onPress={() => router.push('/devices')} />
+          <View style={st.center}><Button label="Set up sync" kind="secondary" icon="laptop-outline" onPress={() => router.push('/devices')} /></View>
         </>
       )}
-      {list && !list.hasPartner && (
-        <Banner kind="info" icon="people-outline">You have no partner, so you approve this yourself. It applies after 24 hours, one change at a time, and Nikao keeps a record.</Banner>
-      )}
+      {sent && <Banner kind="success">{self ? 'Saved. It applies after 24 hours.' : 'Sent to your partner.'}</Banner>}
 
-      <Section>Request an exception</Section>
-      <View style={st.kinds}>
-        <Choice title="A site" selected={kind === 'domain'} onPress={() => setKind('domain')} style={st.kind} />
-        <Choice title="A word" selected={kind === 'keyword'} onPress={() => setKind('keyword')} style={st.kind} />
-      </View>
-      <Field
-        label={kind === 'domain' ? 'Site' : 'Word'}
-        value={value}
-        onChangeText={setValue}
-        placeholder={kind === 'domain' ? 'docs.example.com' : 'sussex'}
-        autoCapitalize="none"
-        autoCorrect={false}
-      />
-      <Field label="Why do you need it?" value={reason} onChangeText={setReason} placeholder="For my work, my school, …" maxLength={300} multiline />
-      {list && !list.hasPartner && (
-        <Field label={`Type: ${list.sentence}`} value={sentence} onChangeText={(t) => setSentence(t.length - sentence.length > 2 ? sentence : t)} contextMenuHidden autoCorrect={false} multiline />
-      )}
-      <Banner kind="error">{error}</Banner>
-      {sent && <Banner kind="success">{list?.hasPartner ? 'Sent to your partner.' : 'Saved. It applies after 24 hours.'}</Banner>}
-      <Button label="Send request" icon="send-outline" loading={busy} disabled={!value.trim() || reason.trim().length < 3 || !!loadError || (!!list && !list.hasPartner && sentence.trim().toLowerCase() !== list.sentence.toLowerCase())} onPress={submit} />
+      {/* Before the first request: the shape of the list. */}
+      {list?.requests.length === 0 && <BarsGhost rows={3} />}
+      {list?.requests.map((r) => <RequestRow key={r.id} r={r} onChange={reload} />)}
 
-      <Section>Your requests</Section>
-      {list && list.requests.length === 0 && <EmptyState icon="checkmark-done-outline" title="No requests yet" detail="Requests you send show here, with what your partner decided." />}
-      {list && list.requests.length > 0 && (
-        <Card>
-          {list.requests.map((r, i) => (
-            <RequestRow key={r.id} r={r} last={i === list.requests.length - 1} onChange={reload} />
-          ))}
-        </Card>
+      {asking && (
+        <Sheet title="Ask for an exception" onClose={() => setAsking(false)}>
+          <View style={st.kinds}>
+            <Choice title="A site" selected={kind === 'domain'} onPress={() => setKind('domain')} style={st.kind} />
+            <Choice title="A word" selected={kind === 'keyword'} onPress={() => setKind('keyword')} style={st.kind} />
+          </View>
+          <Field label={kind === 'domain' ? 'Site' : 'Word'} value={value} onChangeText={setValue} placeholder={kind === 'domain' ? 'docs.example.com' : 'sussex'} autoCapitalize="none" autoCorrect={false} />
+          <Field label="Why do you need it?" value={reason} onChangeText={setReason} placeholder="For my work" maxLength={300} multiline />
+          {/* No partner: the person approves it with a typed sentence, and it waits 24 hours. */}
+          {self && (
+            <>
+              <Text style={st.sentence}>{list!.sentence}</Text>
+              <Field label="Type the sentence. It applies after 24 hours." value={sentence} onChangeText={(t) => setSentence(t.length - sentence.length > 2 ? sentence : t)} contextMenuHidden autoCorrect={false} multiline />
+            </>
+          )}
+          <Banner kind="error">{error}</Banner>
+          <Button label={self ? 'Approve' : 'Send to my partner'} icon="send-outline" loading={busy} disabled={!value.trim() || reason.trim().length < 3 || (self && sentence.trim().toLowerCase() !== list!.sentence.toLowerCase())} onPress={submit} />
+        </Sheet>
       )}
     </Screen>
   );
 }
 
-function RequestRow({ r, last, onChange }: { r: ExceptionRequest; last: boolean; onChange: () => void }) {
+function RequestRow({ r, onChange }: { r: ExceptionRequest; onChange: () => void }) {
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -118,21 +118,23 @@ function RequestRow({ r, last, onChange }: { r: ExceptionRequest; last: boolean;
     }
   };
   return (
-    <View style={[st.row, !last && st.divider]}>
-      <Text style={st.value}>{r.kind === 'domain' ? r.value : `"${r.value}"`}</Text>
-      <Text style={st.detail}>{r.reason}</Text>
-      <Text style={[st.status, { color: s.color }]}>{s.label} · {when(r.created)}</Text>
+    <View style={st.row}>
+      <View style={st.rowTop}>
+        <Text style={st.value} numberOfLines={1}>{r.kind === 'domain' ? r.value : `"${r.value}"`}</Text>
+        <Text style={st.time}>{when(r.created)}</Text>
+      </View>
+      <View style={st.rowTop}>
+        <View style={[st.light, { backgroundColor: s.color }]} />
+        <Text style={st.detail}>{s.label}</Text>
+      </View>
       {!!r.note && <Text style={st.detail}>Nikao: {r.note}</Text>}
       {r.status === 'approved' && (
         <View style={{ gap: space.sm, marginTop: space.sm }}>
-          <Body muted>{r.codeSent ? 'Your partner has a code on WhatsApp, or can approve it in their app. Talk to them, then enter the code.' : 'Send your partner the code request.'}</Body>
-          {r.codeSent && (
-            <>
-              <TextInput value={code} onChangeText={setCode} keyboardType="number-pad" maxLength={6} style={st.input} placeholder="6-digit code" placeholderTextColor={palette.textMuted} />
-              <Button label="Allow it" icon="checkmark" disabled={code.length !== 6} loading={busy} onPress={() => run(() => exceptions.apply(r.id, code))} />
-            </>
-          )}
-          <Button label={r.codeSent ? 'Send my partner a new code' : 'Ask my partner'} kind={r.codeSent ? 'ghost' : 'secondary'} icon="logo-whatsapp" loading={busy && !code} onPress={() => run(() => exceptions.ask(r.id))} />
+          {r.codeSent && <TextInput value={code} onChangeText={setCode} keyboardType="number-pad" maxLength={6} style={st.input} placeholder="Code from your partner" placeholderTextColor={palette.textMuted} />}
+          <View style={st.pills}>
+            {r.codeSent && <Button label="Allow it" icon="checkmark" disabled={code.length !== 6} loading={busy} onPress={() => run(() => exceptions.apply(r.id, code))} />}
+            <Button label={r.codeSent ? 'New code' : 'Ask my partner'} kind="secondary" icon="logo-whatsapp" loading={busy && !code} onPress={() => run(() => exceptions.ask(r.id))} />
+          </View>
         </View>
       )}
       <Banner kind="error">{error}</Banner>
@@ -141,12 +143,19 @@ function RequestRow({ r, last, onChange }: { r: ExceptionRequest; last: boolean;
 }
 
 const st = StyleSheet.create({
+  hero: { alignItems: 'center', gap: space.xs, paddingTop: space.sm, paddingBottom: space.lg },
+  caption: { ...type.detail, fontSize: 15 },
+  count: { ...type.display, fontVariant: ['tabular-nums'] },
+  center: { alignItems: 'center' },
   kinds: { flexDirection: 'row', gap: space.sm },
   kind: { flex: 1 },
-  row: { padding: space.lg, gap: 4 },
-  divider: { borderBottomWidth: 1, borderBottomColor: palette.border },
-  value: { fontFamily: fonts.semibold, fontSize: 16, color: palette.text },
-  detail: { fontFamily: fonts.regular, fontSize: 13, color: palette.textSecondary },
-  status: { fontFamily: fonts.medium, fontSize: 13 },
+  sentence: { fontFamily: fonts.serifItalic, fontSize: 17, lineHeight: 26, color: palette.text },
+  row: { padding: space.lg, gap: space.xs, borderRadius: radius.lg, backgroundColor: palette.card },
+  rowTop: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  light: { width: 8, height: 8, borderRadius: 4 },
+  value: { ...type.row, flex: 1 },
+  time: { ...type.caption, fontSize: 12 },
+  detail: { ...type.detail },
+  pills: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   input: { minHeight: 48, fontFamily: fonts.regular, fontSize: 16, color: palette.text, backgroundColor: palette.bg, borderWidth: 1, borderColor: palette.border, borderRadius: radius.md, padding: space.md },
 });
