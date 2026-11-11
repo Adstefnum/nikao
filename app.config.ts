@@ -8,7 +8,7 @@ const config = ({ config }: ConfigContext): ExpoConfig => ({
   version: '0.1.0',
   orientation: 'portrait',
   scheme: 'nikao',
-  // A hand raises a sword: νικάω, "I overcome". Source: assets/icon.svg (node scripts/icons.mjs).
+  // The emblem from Home with its light on. Source: assets/icon.svg (node scripts/icons.mjs).
   icon: './assets/icon.png',
   web: { favicon: './assets/play-icon.png' },
   // Hosted web app (npm run build:web → relay/app, served at nikao-relay.vercel.app/app).
@@ -25,7 +25,7 @@ const config = ({ config }: ConfigContext): ExpoConfig => ({
   },
   android: {
     package: 'com.nikao.app',
-    adaptiveIcon: { foregroundImage: './assets/adaptive-icon.png', backgroundColor: '#0E0E0F' },
+    adaptiveIcon: { foregroundImage: './assets/adaptive-icon.png', backgroundColor: '#1A1A1B' },
     permissions: ['NFC'],
     // Push to the partner's phone (the 3rd-try alarm) needs Firebase: download it from the Firebase console.
     ...(existsSync('./google-services.json') ? { googleServicesFile: './google-services.json' } : {}),
