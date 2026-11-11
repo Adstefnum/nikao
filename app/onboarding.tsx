@@ -14,7 +14,7 @@ import {
 } from 'expo-audio';
 import NikaoLock from '@/modules/nikao-lock';
 import { Banner, Button, Choice, Eyebrow, Field, IconName, Screen, Subtitle, Title } from '@/components/ui';
-import { useA11yConsent } from '@/components/a11yconsent';
+import { LayerTiles, useLayers } from '@/components/layers';
 import { IosPermissionsStep } from '@/components/iossetup';
 import { CONFESSIONS } from '@/constants/confessions';
 import { fonts, palette, radius, space, type } from '@/constants/theme';
@@ -147,7 +147,7 @@ function Progress({ step, total, back }: { step: number; total: number; back?: (
 // KJV, as in constants/confessions.ts.
 const STORY = {
   nikao: { title: 'Nikao means\n"I overcome".', verse: 'For whatsoever is born of God overcometh the world.', ref: '1 John 5:4', line: 'It is the Greek word that the Bible uses. This app helps you live it.' },
-  shield: { title: 'The shield of faith', verse: 'Above all, taking the shield of faith, wherewith ye shall be able to quench all the fiery darts of the wicked.', ref: 'Ephesians 6:16', line: 'In Nikao, the shield blocks what you choose. On Home, tap the shield to see your protection. Its light tells you:' },
+  shield: { title: 'The shield of faith', verse: 'Above all, taking the shield of faith, wherewith ye shall be able to quench all the fiery darts of the wicked.', ref: 'Ephesians 6:16', line: 'In Nikao, the shield blocks what you choose. On Home, tap the shield to see how Nikao protects this phone. Its light tells you if all protections are on:' },
   sword: { title: 'The sword of the Spirit', verse: 'And take the helmet of salvation, and the sword of the Spirit, which is the word of God.', ref: 'Ephesians 6:17', line: 'In Nikao, the sword is the Word you speak. When it gets hard, hold the sword button.' },
 } as const;
 
@@ -513,41 +513,23 @@ function InstallStep({ next, header }: StepProps) {
   );
 }
 
+/** The last step on Android: turn the protection layers on and see the emblem's light go from red to green. */
 function PermissionsStep({ next, header }: StepProps) {
-  const check = () => ({ service: NikaoLock.isServiceEnabled(), battery: NikaoLock.isBatteryUnrestricted() });
-  const [ok, setOk] = useState(check);
-  const a11y = useA11yConsent();
-  useEffect(() => {
-    const sub = AppState.addEventListener('change', (st) => st === 'active' && setOk(check()));
-    return () => sub.remove();
-  }, []);
-  const restricted = Platform.OS === 'android' && Number(Platform.Version) >= 33;
+  const { s, a11y, start, refresh, on, total, done } = useLayers();
   const brand = String((Platform.constants as any).Manufacturer ?? '').toLowerCase();
   const oemTip = OEM_BATTERY_TIP[brand];
 
   return (
-    <Screen header={header} footer={<Button label="Finish setup" onPress={next} disabled={!ok.service || !ok.battery} />}>
+    // The blocker and background running are the least that keeps the cooldown; the light wants the rest too.
+    <Screen header={header} footer={<Button label="Finish" onPress={next} disabled={!s.a11y || !s.battery} />}>
       {a11y.modal}
-      <Title>Turn on the lock.</Title>
-      <Subtitle>
-        This is what keeps you in the cooldown. Nikao sees which app is open, the web address in your browser and what
-        you type in search boxes, only to block what you chose. What you see and type stays on your phone.
-      </Subtitle>
-
-      <StepCard
-        n={1}
-        done={ok.service}
-        title="Cooldown lock"
-        // Only some phones (Android 13+, app not from the Play Store) grey the switch; most only need the switch.
-        detail={`In Accessibility, switch on "Nikao cooldown lock".${restricted ? ' If the switch is grey, open App info first, tap ⋮ and "Allow restricted settings".' : ' It may be under "Installed apps".'}`}
-      >
-        <Button label="Open Accessibility" onPress={a11y.open} />
-        {restricted && !ok.service && <Button label="Switch is grey?" kind="secondary" onPress={() => NikaoLock.openAppInfo()} />}
-      </StepCard>
-
-      <StepCard n={2} done={ok.battery} title="Keep it running" detail="Battery savers can quietly switch the lock off. Let Nikao run in the background.">
-        <Button label="Allow background running" onPress={() => NikaoLock.requestBatteryUnrestricted()} />
-      </StepCard>
+      <View style={st.protect}>
+        <Seal size={200} ok={done} />
+        <Text style={st.protectCount}>{on}<Text style={{ color: palette.textMuted }}> of {total}</Text></Text>
+        <Text style={st.protectCaption}>{done ? 'You are protected' : 'Turn on your protection'}</Text>
+        {!done && <Button label={on ? 'Continue' : 'Turn on protection'} onPress={start} />}
+      </View>
+      <LayerTiles s={s} a11y={a11y} refresh={refresh} />
 
       {oemTip && (
         <StepCard n={3} title={`One more for ${brand[0].toUpperCase()}${brand.slice(1)}`} detail={oemTip} optional>
@@ -593,6 +575,9 @@ function StepCard({
 
 const st = StyleSheet.create({
   intro: { alignItems: 'center', gap: space.sm, paddingTop: space.lg },
+  protect: { alignItems: 'center', gap: space.xs, paddingBottom: space.md },
+  protectCount: { ...type.display, fontVariant: ['tabular-nums'], marginTop: space.md },
+  protectCaption: { ...type.detail, fontSize: 15, marginBottom: space.md },
   lights: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: space.sm, marginTop: space.sm },
   light: { flexDirection: 'row', alignItems: 'center', gap: space.sm, height: 40, paddingHorizontal: space.lg, borderRadius: radius.pill, backgroundColor: palette.card },
   lightDot: { width: 10, height: 10, borderRadius: 5 },
