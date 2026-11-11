@@ -73,8 +73,8 @@ export default function Home() {
   const rules = new Map(compile(policy).rules.map((r: any) => [r.id, r]));
   const isLive = (id: string) => { const r: any = rules.get(id); return !!r && ruleActive(r, now); };
   const liveCount = policy.blocks.filter((b) => isLive(b.id)).length;
-  // The emblem opens protection setup (the partner lives there too); on the computer, the safety checks when one fails.
-  const fix = android || ios ? () => router.push('/protection') : gaps.length ? () => router.push('/safety') : undefined;
+  // The emblem opens protection setup (the partner lives there too).
+  const fix = android || ios ? () => router.push('/protection') : undefined;
 
   // The figure: time since the last blocked try. Before the first try (and on iPhone) a count stands in.
   const last = events.reduce((m, e) => Math.max(m, e.t), 0);

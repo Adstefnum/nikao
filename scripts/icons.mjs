@@ -12,6 +12,8 @@ const page = (w, h, css) => `<html><body style="margin:0;overflow:hidden"><style
 const OUT = {
   'icon.png': [1024, 1024, page(1024, 1024, '')],
   'play-icon.png': [512, 512, page(512, 512, '')],
+  // Browser extension (extension/manifest.json)
+  ...Object.fromEntries([16, 32, 48, 128].map((n) => [`../extension/icons/icon${n}.png`, [n, n, page(n, n, '')]])),
   // Android adaptive foreground: art inside the 66% safe zone.
   'adaptive-icon.png': [1024, 1024, page(1024, 1024, '#bg{display:none} #art{transform:translate(174px,174px) scale(.66)}')],
   'feature-graphic.png': [1024, 500, `<html><body style="margin:0;width:1024px;height:500px;overflow:hidden;background:#1A1A1B;display:flex;align-items:center;gap:40px;font-family:-apple-system,Helvetica">
@@ -32,14 +34,14 @@ try {
   const cmd = (method, params = {}) => new Promise((ok) => { const id = ++n; const h = (m) => { const x = JSON.parse(m.data); if (x.id === id) { ws.removeEventListener('message', h); ok(x.result); } }; ws.addEventListener('message', h); ws.send(JSON.stringify({ id, method, params })); });
   await cmd('Emulation.setDefaultBackgroundColorOverride', { color: { r: 0, g: 0, b: 0, a: 0 } });
   for (const [file, [w, h, html]] of Object.entries(OUT)) {
-    const f = join(tmp, `${file}.html`);
+    const f = join(tmp, `${w}x${h}.html`);
     writeFileSync(f, html);
     await cmd('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
     await cmd('Page.navigate', { url: `file://${f}` });
     await wait(500);
     const { data } = await cmd('Page.captureScreenshot', { format: 'png' });
     writeFileSync(join(root, 'assets', file), Buffer.from(data, 'base64'));
-    console.log('assets/' + file);
+    console.log(join('assets', file));
   }
   ws.close();
 } finally {
