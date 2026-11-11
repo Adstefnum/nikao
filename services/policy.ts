@@ -60,14 +60,13 @@ export const account = {
   async google(): Promise<Partial<Settings> | null | undefined> {
     const idToken = await googleIdToken();
     if (!idToken) return undefined; // closed the sheet
-    type R = Account & { settings: Partial<Settings> | null; isAdmin?: boolean; watching?: number };
+    type R = Account & { settings: Partial<Settings> | null; watching?: number };
     // Dashboard: through the daemon (the relay has no CORS); it keeps the computer's account.
     const r =
       DAEMON !== null
         ? await post<R>('/local/relay', { path: 'account/google', body: { idToken } })
         : await post<R>(`${RELAY}/api/account/google`, { idToken, current: await account.get() });
     await link({ id: r.id, key: r.key }); // also restores the onboarding answers
-    await set('isAdmin', !!r.isAdmin);
     await set('watching', (r.watching ?? 0) > 0);
     return r.settings;
   },
@@ -116,7 +115,7 @@ export async function link(a: Account) {
   }
 }
 export async function unlink() {
-  await AsyncStorage.multiRemove(['isAdmin', 'watching']);
+  await AsyncStorage.multiRemove(['watching']);
   if (DAEMON !== null) await post('/local/account', { unlink: true });
   else {
     await AsyncStorage.removeItem('account');
@@ -184,10 +183,10 @@ export async function requestPartnerCode(reasons: string[]): Promise<string> {
   return (await post<{ nonce: string }>(`${RELAY}/api/policy/unlock`, { ...a, reasons })).nonce;
 }
 
-// ---- exception requests and the admin panel (relay checks the account and the admin email)
+// ---- exception requests and the admin panel (the relay checks the account; the admin is on the web)
 
 /** POST to /api/<path> as this account (on web through the local daemon). */
-export async function asAccount<T>(path: 'account/exception' | 'account/admin' | 'account/event' | 'account/partner' | 'account/suggest', body: object): Promise<T> {
+export async function asAccount<T>(path: 'account/exception' | 'account/event' | 'account/partner' | 'account/suggest', body: object): Promise<T> {
   if (DAEMON !== null) return post<T>('/local/relay', { path, body });
   const a = await get<Account>('account');
   if (!a) throw new Error('This needs sync and Google sign-in (Devices → Sync).');
@@ -207,10 +206,9 @@ export type ExceptionRequest = {
   user?: { name: string; email: string; hasPartner: boolean };
 };
 export type SelfChange = { reasons: string[]; at: number; applyAt: number; acct?: string; email?: string; name?: string };
-export type GlobalLists = { allow: string[]; allowKeywords: string[]; block: string[]; blockKeywords: string[]; blockApps: string[] };
 
 export const exceptions = {
-  list: () => asAccount<{ requests: ExceptionRequest[]; isAdmin: boolean; hasPartner: boolean; selfLog: SelfChange[]; sentence: string }>('account/exception', { op: 'list' }),
+  list: () => asAccount<{ requests: ExceptionRequest[]; hasPartner: boolean; selfLog: SelfChange[]; sentence: string }>('account/exception', { op: 'list' }),
   async create(kind: 'domain' | 'keyword', value: string, reason: string, sentence?: string) {
     const r = await asAccount<{ request: ExceptionRequest; policy?: Policy }>('account/exception', { op: 'create', kind, value, reason, sentence });
     if (r.policy && DAEMON === null) await set('policy', r.policy);
@@ -226,22 +224,6 @@ export const exceptions = {
     return r;
   },
 };
-
-export const admin = {
-  list: () => asAccount<{ requests: ExceptionRequest[]; global: GlobalLists; selfLog: SelfChange[] }>('account/admin', { op: 'list' }),
-  decide: (reqId: string, approve: boolean, note = '') => asAccount<{ request: ExceptionRequest; partner: 'sent' | 'not-sent' }>('account/admin', { op: 'decide', reqId, approve, note }),
-  setGlobal: (global: GlobalLists) => asAccount<{ global: GlobalLists }>('account/admin', { op: 'global', global }),
-};
-
-/** Last known admin flag (cached so the navigation shows at once), refreshed from the relay. */
-export async function cachedIsAdmin() {
-  return (await get<boolean>('isAdmin')) ?? false;
-}
-export async function refreshIsAdmin() {
-  const r = await exceptions.list().catch(() => null);
-  if (r) await set('isAdmin', r.isAdmin);
-  return r?.isAdmin ?? (await cachedIsAdmin());
-}
 
 // ---- list subscriptions (big domain lists, cached as files; AsyncStorage is too small)
 

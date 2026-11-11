@@ -5,9 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Banner, Body, Button, Choice, Field, Header, ListEditor, Screen, Toggle, Chip } from '@/components/ui';
 import NikaoLock from '@/modules/nikao-lock';
 import { usePolicy } from '@/components/lockgate';
-import { useIsAdmin } from '@/components/nav';
 import { AppPicker } from '@/components/apppicker';
-import { BulkImport } from '@/components/bulkimport';
 import { fonts, palette, radius, space, type } from '@/constants/theme';
 import { dayName, describeSchedule, fmtMin, when } from '@/services/format';
 import type { Block } from '@/services/policy';
@@ -17,10 +15,8 @@ import { SUGGEST_NOTE } from '@/services/suggest';
 export default function BlockEditor() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { policy, commit, modal, busy, error } = usePolicy();
-  const admin = useIsAdmin();
   const [b, setB] = useState<Block | null>(null);
   const [picker, setPicker] = useState(false);
-  const [importing, setImporting] = useState(false);
   const [placeError, setPlaceError] = useState('');
   const [stage, setStage] = useState<Stage>('what');
 
@@ -55,15 +51,6 @@ export default function BlockEditor() {
   const overlays = (
     <>
       {picker && <AppPicker selected={b.apps} onClose={() => setPicker(false)} onDone={(apps) => (up({ apps }), setPicker(false))} />}
-      {importing && (
-        <BulkImport
-          onClose={() => setImporting(false)}
-          onImport={({ sites, keywords, apps }) => {
-            up({ sites: [...new Set([...b.sites, ...sites])], keywords: [...new Set([...b.keywords, ...keywords])], apps: [...new Set([...b.apps, ...apps])] });
-            setImporting(false);
-          }}
-        />
-      )}
       {modal}
     </>
   );
@@ -77,7 +64,7 @@ export default function BlockEditor() {
           <TextInput value={b.name} onChangeText={(name) => up({ name })} placeholder="Name" placeholderTextColor={palette.textMuted} accessibilityLabel="Name" style={st.name} />
           {/* The stages by name: the one that is open has the green line, and a tap goes to any other. One Save for all of them. */}
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.tabs} accessibilityRole="tablist">
-            {(Object.keys(STAGES) as Stage[]).filter((k) => admin || k !== 'admin').map((k) => (
+            {(Object.keys(STAGES) as Stage[]).map((k) => (
               <Pressable key={k} onPress={() => setStage(k)} accessibilityRole="tab" accessibilityState={{ selected: k === stage }} style={st.tab}>
                 <Text style={[st.tabText, k === stage && { color: palette.text }]}>{STAGES[k]}</Text>
                 <View style={[st.tabLine, k === stage && { backgroundColor: palette.accent }]} />
@@ -195,34 +182,13 @@ export default function BlockEditor() {
         </>
       )}
 
-      {stage === 'admin' && (
-        <>
-          <Button label="Bulk import" kind="secondary" icon="cloud-download-outline" onPress={() => setImporting(true)} />
-          <Text style={st.label}>Date lock</Text>
-          <View>
-            {LOCKS.map((l) => {
-              const lock = l.days ? { type: 'until' as const, until: new Date(now + l.days * 86_400_000).setHours(23, 59, 0, 0) } : undefined;
-              const selected = l.days ? (b.lock as any)?.type === 'until' && Math.abs((b.lock as any).until - lock!.until) < 60_000 : (b.lock as any)?.type !== 'until';
-              return <Choice key={l.title} title={l.title} selected={selected} onPress={() => up({ lock })} />;
-            })}
-          </View>
-          <Text style={st.label}>Page titles (computer browsers)</Text>
-          <ListEditor items={b.titles} onChange={(titles) => up({ titles })} placeholder="title word" />
-        </>
-      )}
       {overlays}
     </Screen>
   );
 }
 
-type Stage = 'what' | 'when' | 'allow' | 'where' | 'state' | 'admin';
-const STAGES: Record<Stage, string> = { what: 'What', when: 'When', allow: 'Exceptions', where: 'Where', state: 'On or off', admin: 'Admin' };
-
-const LOCKS: { title: string; days: number }[] = [
-  { title: 'Partner only', days: 0 },
-  { title: 'Locked for 7 days', days: 7 },
-  { title: 'Locked for 30 days', days: 30 },
-];
+type Stage = 'what' | 'when' | 'allow' | 'where' | 'state';
+const STAGES: Record<Stage, string> = { what: 'What', when: 'When', allow: 'Exceptions', where: 'Where', state: 'On or off' };
 
 const st = StyleSheet.create({
   name: { ...type.title, paddingHorizontal: space.xl, paddingVertical: space.sm },

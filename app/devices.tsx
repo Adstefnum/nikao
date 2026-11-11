@@ -5,7 +5,6 @@ import { Banner, Body, Button, Field, Header, Screen, Section, Sheet } from '@/c
 import { Tile, grid } from '@/components/tile';
 import { fonts, palette, radius, space, type } from '@/constants/theme';
 import { Account, account, DOH_URL, link, PROFILE_URL, RELAY, unlink } from '@/services/policy';
-import { recheckAdmin } from '@/components/nav';
 import { HOSTED } from '@/services/hosted';
 
 /**
@@ -31,7 +30,6 @@ export default function Devices() {
     try {
       await f();
       setAcct(await account.get());
-      recheckAdmin(); // the admin panel shows for admin accounts
     } catch (e: any) {
       setError(e.message);
     } finally {

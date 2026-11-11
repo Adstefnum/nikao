@@ -3,7 +3,6 @@ import { ReactNode, useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { Banner, Button, EmptyState, Eyebrow, Field, Header, Screen, Subtitle, Title } from '@/components/ui';
-import { recheckAdmin } from '@/components/nav';
 import { fonts, palette, space } from '@/constants/theme';
 import { account, link } from '@/services/policy';
 import { DEVICE_ONLY_NOTE, HOSTED } from '@/services/hosted';
@@ -15,7 +14,7 @@ export function HostedGate({ children }: { children: ReactNode }) {
     if (HOSTED) account.get().then((a) => setSignedIn(!!a), () => setSignedIn(false));
   }, []);
   if (signedIn === null) return null;
-  if (!signedIn) return <SignIn onDone={() => (recheckAdmin(), setSignedIn(true))} />;
+  if (!signedIn) return <SignIn onDone={() => setSignedIn(true)} />;
   return <>{children}</>;
 }
 

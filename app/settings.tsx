@@ -5,11 +5,9 @@ import NikaoLock from '@/modules/nikao-lock';
 import { Screen, Section } from '@/components/ui';
 import { Tile, grid } from '@/components/tile';
 import { usePolicy } from '@/components/lockgate';
-import { useIsAdmin } from '@/components/nav';
 import { fmtMin, when } from '@/services/format';
 import { store, Settings as S } from '@/services/store';
 import { isWatching } from '@/services/partner';
-import { HOSTED } from '@/services/hosted';
 import { installWindow } from '@/shared/engine.js';
 
 const android = Platform.OS === 'android';
@@ -26,7 +24,6 @@ const lockShort = (lock: any, partner: boolean) =>
 /** Everything you set once and rarely open again, as places with their state. Loosening lives behind Lock and Partner. */
 export default function SettingsScreen() {
   const { policy, commit, modal } = usePolicy();
-  const admin = useIsAdmin();
   const [s, setS] = useState<S | null>(null);
   const [watching, setWatching] = useState(false);
   const [layers, setLayers] = useState(0); // Android: protection layers that are on, of 5
@@ -57,17 +54,6 @@ export default function SettingsScreen() {
         <Tile small icons={['phone-portrait-outline']} title="Devices and sync" lines={['Phone, computer']} onPress={go('/devices')} />
       </View>
 
-      {admin && (
-        <>
-          <Section>Admin</Section>
-          <View style={grid}>
-            <Tile small icons={['funnel-outline']} title="Content filters" lines={['Categories, lists']} onPress={go('/filters')} />
-            <Tile small icons={['key-outline']} title="Admin panel" lines={['Requests, lists']} onPress={go('/admin')} />
-            <Tile small icons={['bulb-outline']} title="Block suggestions" lines={['Review']} onPress={go('/admin-suggestions')} />
-            {!HOSTED && <Tile small icons={['pulse-outline']} title="Safety agent" lines={['Check this device']} onPress={go('/safety')} />}
-          </View>
-        </>
-      )}
       {modal}
     </Screen>
   );

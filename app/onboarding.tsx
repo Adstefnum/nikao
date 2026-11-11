@@ -24,7 +24,6 @@ import { GOALS, goalCategories } from '@/constants/goals';
 import { newBlock } from '@/shared/engine.js';
 import { relay } from '@/services/relay';
 import { Settings, store } from '@/services/store';
-import { recheckAdmin } from '@/components/nav';
 import { DEVICE_ONLY_NOTE, HOSTED } from '@/services/hosted';
 
 // The first three tell the story: what Nikao means, the shield, the sword. Then the choices.
@@ -36,7 +35,7 @@ const web = Platform.OS === 'web';
 // permissions step becomes "install Nikao on your devices".
 // ponytail: Google sign-in and the voice note are off for now (the mic prompt tripped strict mode).
 // Put 'account' / 'voice' back here to turn them on again; their step components stay below.
-const OFF: string[] = ['account', 'voice', 'length']; // length: the default cooldown (15 min) applies
+const OFF: string[] = ['voice', 'length']; // length: the default cooldown (15 min) applies
 const FLOW: Step[] = STEPS.filter((x) => !OFF.includes(x));
 const MAX_VOICE_MS = 120_000;
 
@@ -186,7 +185,6 @@ function AccountStep({ next, header, restore }: StepProps & { restore: (s: Parti
     try {
       const saved = await account.google();
       if (saved === undefined) return; // closed the picker
-      recheckAdmin();
       typeof saved?.cooldownMin === 'number' ? restore(saved) : next(); // saved answers = onboarding done
     } catch (e: any) {
       setError(e.message);

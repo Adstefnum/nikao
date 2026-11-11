@@ -1,17 +1,14 @@
 import { useCallback, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import { Banner, Button, Choice, Header, Screen } from '@/components/ui';
+import { Banner, Button, Header, Screen } from '@/components/ui';
 import { Tile, grid } from '@/components/tile';
 import { usePolicy } from '@/components/lockgate';
-import { useIsAdmin } from '@/components/nav';
 import { palette, radius, space, type } from '@/constants/theme';
 import { when } from '@/services/format';
 import { exceptions, type Policy, type SelfChange } from '@/services/policy';
 import { store } from '@/services/store';
 
-type Lock = Policy['lock'];
-const UNTIL_DAYS = [7, 30, 90, 365];
 
 /**
  * One lock for everyone: the accountability partner approves every loosening. With
@@ -20,11 +17,9 @@ const UNTIL_DAYS = [7, 30, 90, 365];
  * (nothing loosens before the date, even with the partner's code).
  */
 export default function LockScreen() {
-  const { policy, commit, modal, busy, error } = usePolicy();
-  const admin = useIsAdmin();
+  const { policy, commit, modal, error } = usePolicy();
   const [partner, setPartner] = useState<{ name: string; linked: boolean } | null>(null);
   const [history, setHistory] = useState<SelfChange[]>([]);
-  const [pick, setPick] = useState<Lock | null>(null);
   useFocusEffect(
     useCallback(() => {
       (async () => {
@@ -38,7 +33,6 @@ export default function LockScreen() {
   );
   if (!policy) return null;
   const lock = policy.lock as any;
-  const chosen = (pick ?? lock) as any;
   const cancelPending = () => commit({ ...policy, pending: null });
 
   const dated = lock.type === 'until';
@@ -46,7 +40,6 @@ export default function LockScreen() {
   return (
     <Screen
       header={<Header title="Lock" />}
-      footer={admin && pick ? <Button label="Save lock" icon="lock-closed" loading={busy} onPress={async () => { if (await commit({ ...policy, lock: pick })) setPick(null); }} /> : undefined}
     >
       {/* What stands between the person and a looser block: the partner, a day's wait, or a date. */}
       <View style={st.hero}>
@@ -84,18 +77,6 @@ export default function LockScreen() {
         </>
       )}
 
-      {admin && (
-        <>
-          <Head>Admin: date lock</Head>
-          <View style={grid}>
-            <Choice title="No date" selected={chosen.type === 'partner'} onPress={() => setPick({ type: 'partner' })} style={st.cell} />
-            {UNTIL_DAYS.map((d) => {
-              const until = new Date(Date.now() + d * 86_400_000).setHours(23, 59, 0, 0);
-              return <Choice key={d} title={`${d} days`} selected={chosen.type === 'until' && Math.abs(chosen.until - until) < 60_000} onPress={() => setPick({ type: 'until', until })} style={st.cell} />;
-            })}
-          </View>
-        </>
-      )}
       {modal}
     </Screen>
   );
@@ -119,5 +100,4 @@ const st = StyleSheet.create({
   rowText: { ...type.row, fontSize: 15, flex: 1 },
   rowTime: { ...type.caption, fontSize: 12 },
   center: { alignItems: 'center' },
-  cell: { width: '48.2%' },
 });
