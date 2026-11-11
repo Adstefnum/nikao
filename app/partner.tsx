@@ -221,10 +221,9 @@ function Mine({ s }: { s: Settings }) {
         <>
           <View style={grid}>
             <Tile small icons={['swap-horizontal-outline']} title="Change partner" onPress={edit} />
-            {/* The invite goes to the partner on WhatsApp; in the app they see tries and alerts, never the sites. */}
-            <Tile small icons={['logo-whatsapp']} tone={sent ? 'on' : undefined} title="Invite to the app" lines={[sent ? 'Sent' : busy ? 'Sending' : 'They see your tries']} onPress={send} />
+            {/* ponytail: the partner works on WhatsApp only for now, so there is no invite to the app here.
+                `send` below still makes the invite; add the tile and the "Your number" field again when the partner view opens. */}
           </View>
-          <Field label="Your number, for their Call button" value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="+370 612 34567" error={phoneOk ? undefined : 'Include the country code'} />
           <Banner kind="error">{error}</Banner>
         </>
       )}
