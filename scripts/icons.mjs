@@ -15,7 +15,7 @@ const OUT = {
   // Browser extension (extension/manifest.json)
   ...Object.fromEntries([16, 32, 48, 128].map((n) => [`../extension/icons/icon${n}.png`, [n, n, page(n, n, '')]])),
   // Android adaptive foreground: art inside the 66% safe zone.
-  'adaptive-icon.png': [1024, 1024, page(1024, 1024, '#bg{display:none} #art{transform:translate(174px,174px) scale(.66)}')],
+  'adaptive-icon.png': [1024, 1024, page(1024, 1024, '#bg{display:none} #art{transform:translate(159px,159px) scale(.69)}')],
   'feature-graphic.png': [1024, 500, `<html><body style="margin:0;width:1024px;height:500px;overflow:hidden;background:#1A1A1B;display:flex;align-items:center;gap:40px;font-family:-apple-system,Helvetica">
     <div style="width:420px;height:500px;overflow:hidden">${svg.replace('<svg ', '<svg style="width:500px;height:500px;margin-left:-40px" ')}</div>
     <div><div style="color:#4CC38A;font-size:84px;font-weight:700;letter-spacing:-3px">Nikao</div><div style="color:#B9C9C0;font-size:30px;margin-top:8px">Easy to block. Hard to unblock.</div></div></body></html>`],

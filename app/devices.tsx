@@ -75,7 +75,7 @@ export default function Devices() {
       <Section>More</Section>
       <View style={grid}>
         <Tile small icons={['bandage-outline']} title="Loopholes" lines={['Close them']} onPress={() => setSheet('holes')} />
-        <Tile small icons={['document-text-outline']} title="Privacy policy" onPress={() => Linking.openURL(`${RELAY}/privacy.html`)} />
+        <Tile small icons={['document-text-outline']} title="Privacy policy" onPress={() => Linking.openURL(`${RELAY}/privacy`)} />
         {acct && <Tile small icons={['log-out-outline']} title={HOSTED ? 'Sign out' : 'Unlink this device'} onPress={run(async () => { await unlink(); if (HOSTED) location.reload(); })} />}
       </View>
 
