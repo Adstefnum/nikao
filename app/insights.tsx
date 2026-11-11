@@ -6,8 +6,11 @@ import NikaoLock from '@/modules/nikao-lock';
 import { Screen } from '@/components/ui';
 import { fonts, palette, radius, space, type } from '@/constants/theme';
 import { DeviceOnly } from '@/components/hosted';
-import { Bars } from '@/components/bars';
+import { Bars, BarsGhost } from '@/components/bars';
 import { HOSTED } from '@/services/hosted';
+
+// The week chart's shape while it is empty.
+const GHOST = [0.45, 0.7, 0.35, 0.85, 0.55, 0.65, 0.4];
 
 type Usage = Record<string, Record<string, number>>; // day → app → ms
 type Event = { t: number; rule: string }; // never the site: there is no history to read
@@ -74,6 +77,7 @@ function Insights() {
   const yearHours = Math.round((privSum(30) / tracked) * 365 / 3_600_000);
   const todayKey = today();
   const apps = day.slice(0, 10);
+  const empty = !week.some(([, ms]) => ms > 0); // no screen time yet: the chart shows its shape only
 
   return (
     <Screen hero>
@@ -83,15 +87,15 @@ function Insights() {
       </View>
 
       {/* The week: one bar a day, today in green. */}
-      {week.some(([, ms]) => ms > 0) && (
+      {(
         <View style={st.chart} accessible accessibilityLabel={`Screen time, last 7 days: ${week.map(([d, ms]) => `${new Date(d).toLocaleDateString(undefined, { weekday: 'long' })} ${short(ms)}`).join(', ')}`}>
-          {week.map(([d, ms]) => (
+          {week.map(([d, ms], i) => (
             <View key={d} style={st.barCol}>
               {/* Spacer, value, bar: the value sits on top of its bar. */}
               <View style={st.barTrack}>
-                <View style={{ flex: 1 - ms / max }} />
+                <View style={{ flex: 1 - (empty ? GHOST[i] : ms / max) }} />
                 {ms > 0 && <Text style={[st.barValue, d === todayKey && { color: palette.text }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{short(ms)}</Text>}
-                <View style={[st.bar, d === todayKey && st.barToday, { flex: ms / max }]} />
+                <View style={[st.bar, d === todayKey && !empty && st.barToday, { flex: empty ? GHOST[i] : ms / max }, empty && { backgroundColor: palette.card }]} />
               </View>
               <Text style={[st.barLabel, d === todayKey && { color: palette.text }]}>{new Date(d).toLocaleDateString(undefined, { weekday: 'narrow' })}</Text>
             </View>
@@ -99,22 +103,18 @@ function Insights() {
         </View>
       )}
 
-      {apps.length > 0 && (
+      <Head>Apps today</Head>
+      {apps.length === 0 ? <BarsGhost rows={4} /> : (
         <>
-          <Head>Apps today</Head>
           <Bars items={apps.map(([pkg, ms]) => [data.labels[pkg.toLowerCase()] ?? pkg, ms] as const)} format={short} icons={apps.map(([pkg]) => <AppIcon key={pkg} pkg={pkg} />)} />
         </>
       )}
 
-      {byRule.length > 0 && (
-        <>
-          <Head right={`${blockedToday} today`}>Blocked this week</Head>
-          <Bars items={byRule} />
-        </>
-      )}
+      <Head right={byRule.length ? `${blockedToday} today` : undefined}>Blocked this week</Head>
+      {byRule.length ? <Bars items={byRule} /> : <BarsGhost rows={3} />}
 
       {/* When the tries come: one cell an hour, brighter with more tries. */}
-      {thisWeek.length > 0 && (
+      {(
         <>
           <Head right={hardHours[0] ? `Most at ${hourLabel(hardHours[0][0])}` : undefined}>Hardest hours</Head>
           <View accessible accessibilityLabel={`Hardest hours: ${hardHours.map(([h]) => hourLabel(h)).join(', ')}`}>

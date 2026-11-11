@@ -22,10 +22,26 @@ export function Bars({ items, format = String, icons }: { items: (readonly [stri
   );
 }
 
+/** The empty state: the shape of the list with nothing in it, so the page keeps its form before there is data. */
+export function BarsGhost({ rows = 5 }: { rows?: number }) {
+  return (
+    <View style={st.list} accessible accessibilityLabel="Nothing yet">
+      {Array.from({ length: rows }, (_, i) => (
+        <View key={i} style={st.row}>
+          <View style={[st.fill, st.ghostFill, { width: `${100 - i * (70 / rows)}%` }]} />
+          <View style={[st.stub, { width: 96 - i * 10 }]} />
+        </View>
+      ))}
+    </View>
+  );
+}
+
 const st = StyleSheet.create({
   list: { gap: 6 },
   row: { height: 44, borderRadius: radius.md - 4, backgroundColor: palette.card, overflow: 'hidden', flexDirection: 'row', alignItems: 'center', gap: space.md },
   fill: { position: 'absolute', left: 0, top: 0, bottom: 0, borderRadius: radius.md - 4, backgroundColor: palette.accentGlow },
+  ghostFill: { backgroundColor: palette.cardRaised, opacity: 0.5 },
+  stub: { height: 8, borderRadius: 4, marginLeft: space.lg, backgroundColor: palette.cardRaised },
   icon: { marginLeft: space.sm },
   // Margins, not row padding: Yoga sizes the fill's % width against the padded box.
   label: { ...type.row, fontSize: 15, flex: 1, marginLeft: space.lg },

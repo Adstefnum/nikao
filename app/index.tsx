@@ -4,7 +4,7 @@ import { Redirect, router, useFocusEffect } from 'expo-router';
 import NikaoLock from '@/modules/nikao-lock';
 import { Banner, Fab, Screen } from '@/components/ui';
 import { Seal } from '@/components/seal';
-import { Bars } from '@/components/bars';
+import { Bars, BarsGhost } from '@/components/bars';
 import { usePolicy } from '@/components/lockgate';
 import { when } from '@/services/format';
 import { palette, radius, space, type } from '@/constants/theme';
@@ -103,11 +103,12 @@ export default function Home() {
             <Text style={st.count}>{figure.map(([n, u], i) => <Text key={u}>{i > 0 && ' '}{n}<Text style={st.unit}>{u}</Text></Text>)}</Text>
             <View style={st.seal}><Seal size={Math.min(400, Math.max(220, height * 0.44))} ok={a11y && battery && vpn && gaps.length === 0} /></View>
           </Pressable>
-          {top.length > 0 && <Text style={st.topCaption}>Blocked this week</Text>}
+          {/* iPhone keeps no log of tries, so it has no list. */}
+          {!ios && <Text style={st.topCaption}>Blocked this week</Text>}
         </>
       }>
       {/* ponytail: Screen pads 112 under the content for the button; the list ends at the panel edge, so take most of it back. */}
-      {top.length > 0 && <View style={st.list}><Bars items={top} /></View>}
+      {!ios && <View style={st.list}>{top.length ? <Bars items={top} /> : <BarsGhost />}</View>}
 
       {HOSTED && <Banner kind="info" icon="phone-portrait-outline">{DEVICE_ONLY_NOTE} Changes made here reach every device on your account.</Banner>}
       {policy.pending && (
