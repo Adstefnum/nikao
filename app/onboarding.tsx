@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Animated, AppState, Easing, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, AppState, BackHandler, Easing, Image, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as FileSystem from 'expo-file-system/legacy';
 import { Ionicons } from '@expo/vector-icons';
@@ -17,22 +17,27 @@ import { Banner, Button, Choice, Eyebrow, Field, IconName, Screen, Subtitle, Tit
 import { useA11yConsent } from '@/components/a11yconsent';
 import { IosPermissionsStep } from '@/components/iossetup';
 import { CONFESSIONS } from '@/constants/confessions';
-import { fonts, palette, radius, space } from '@/constants/theme';
+import { fonts, palette, radius, space, type } from '@/constants/theme';
+import { Seal } from '@/components/seal';
 import { account, load, pushSettings, save } from '@/services/policy';
 import { GOALS, goalCategories } from '@/constants/goals';
+import { newBlock } from '@/shared/engine.js';
 import { relay } from '@/services/relay';
 import { Settings, store } from '@/services/store';
 import { recheckAdmin } from '@/components/nav';
 import { DEVICE_ONLY_NOTE, HOSTED } from '@/services/hosted';
 
-const STEPS = ['account', 'goals', 'partner', 'voice', 'confessions', 'length', 'permissions'] as const;
+// The first three tell the story: what Nikao means, the shield, the sword. Then the choices.
+const INTRO = ['nikao', 'shield', 'sword'] as const;
+const STEPS = [...INTRO, 'account', 'goals', 'partner', 'voice', 'confessions', 'length', 'permissions'] as const;
+type Step = (typeof STEPS)[number];
 const web = Platform.OS === 'web';
 // Web (hosted app or desktop dashboard): the voice note lives on the phone, and the
 // permissions step becomes "install Nikao on your devices".
 // ponytail: Google sign-in and the voice note are off for now (the mic prompt tripped strict mode).
 // Put 'account' / 'voice' back here to turn them on again; their step components stay below.
 const OFF: string[] = ['account', 'voice', 'length']; // length: the default cooldown (15 min) applies
-const FLOW = STEPS.filter((x) => !OFF.includes(x));
+const FLOW: Step[] = STEPS.filter((x) => !OFF.includes(x));
 const MAX_VOICE_MS = 120_000;
 
 const EMPTY: Settings = {
@@ -52,41 +57,58 @@ const mmss = (ms: number) => {
 };
 
 export default function Onboarding() {
-  const params = useLocalSearchParams<{ step?: string }>();
-  // Signed in already (Devices, or the hosted app's sign-in): no account step.
-  const [first, setFirst] = useState(HOSTED ? 1 : 0);
-  const [step, setStep] = useState(Math.max(first, FLOW.indexOf(params.step as any)));
+  const params = useLocalSearchParams<{ step?: string; intro?: string }>();
+  // Steps this person does not need: the account step when signed in already (Devices, or the hosted
+  // app's sign-in), the story when they come back to edit their setup (unless ?intro=1 asks for it).
+  const [skip, setSkip] = useState<Step[]>(HOSTED ? ['account'] : []);
+  const [ready, setReady] = useState(false);
+  const [at, setAt] = useState<Step>(FLOW.includes(params.step as Step) ? (params.step as Step) : FLOW[0]);
   const [s, setS] = useState<Settings>(EMPTY);
   const update = (patch: Partial<Settings>) => setS((prev) => ({ ...prev, ...patch }));
+  const flow = FLOW.filter((x) => x === at || !skip.includes(x));
+  const step = flow.indexOf(at);
 
   useEffect(() => {
-    store.settings().then((saved) => saved && setS(saved));
-    account.get().then((a) => {
-      if (!a) return;
-      setFirst(1);
-      setStep((n) => Math.max(n, 1));
+    Promise.all([store.settings(), account.get()]).then(([saved, a]) => {
+      if (saved) setS(saved);
+      const drop: Step[] = [...(saved && params.intro !== '1' ? INTRO : []), ...(a ? (['account'] as const) : [])];
+      if (drop.length) {
+        setSkip((k) => [...k, ...drop]);
+        setAt((cur) => (drop.includes(cur) ? FLOW.find((x) => !drop.includes(x) && !(HOSTED && x === 'account'))! : cur));
+      }
+      setReady(true);
     });
   }, []);
 
   const next = async () => {
-    if (step < FLOW.length - 1) return setStep(step + 1);
+    if (step < flow.length - 1) return setAt(flow[step + 1]);
     await store.saveSettings(s);
     await pushSettings(s); // every other device signs in and skips onboarding
-    await turnOnGoals(s.goals);
+    await turnOnGoals(s.goals); // what they chose to overcome is blocked from here on; the core filters are always on
+    const own = await blockForOther(s);
     router.replace('/'); // ponytail: NFC tag setup is off for now (app/tags.tsx stays)
+    if (own) router.push(`/blocks/${own}`); // "Something else": they say what goes in the block
   };
-  const back = step > first ? () => setStep(step - 1) : router.canGoBack() ? () => router.back() : undefined;
-  const header = <Progress step={step} back={back} />;
+  const back = step > 0 ? () => setAt(flow[step - 1]) : router.canGoBack() ? () => router.back() : undefined;
+  // Android back goes one step back, as the arrow does, and does not leave the app.
+  useEffect(() => {
+    if (step <= 0) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => (setAt(flow[step - 1]), true));
+    return () => sub.remove();
+  }, [step, flow.join()]);
+  const header = <Progress step={step} total={flow.length} back={back} />;
   const props = { s, update, next, header };
   // Onboarding done on another device: the answers are restored at sign-in (services/policy.ts).
   // A phone still gives its own permissions; the web goes straight to the app.
   const restore = (saved: Partial<Settings>) => {
     if (web) return router.replace('/');
     update(saved);
-    setStep(FLOW.indexOf('permissions'));
+    setAt('permissions');
   };
 
-  switch (FLOW[step]) {
+  if (!ready) return null;
+  switch (at) {
+    case 'nikao': case 'shield': case 'sword': return <IntroStep at={at} next={next} header={header} />;
     case 'account': return <AccountStep {...props} restore={restore} />;
     case 'goals': return <GoalsStep {...props} />;
     case 'partner': return <PartnerStep {...props} />;
@@ -99,7 +121,7 @@ export default function Onboarding() {
 
 type StepProps = { s: Settings; update: (p: Partial<Settings>) => void; next: () => void; header: React.ReactNode };
 
-function Progress({ step, back }: { step: number; back?: () => void }) {
+function Progress({ step, total, back }: { step: number; total: number; back?: () => void }) {
   return (
     <View style={st.progressWrap}>
       <Pressable
@@ -112,13 +134,46 @@ function Progress({ step, back }: { step: number; back?: () => void }) {
       >
         <Ionicons name="chevron-back" size={22} color={palette.text} />
       </Pressable>
-      <View style={st.segments} accessibilityLabel={`Step ${step + 1} of ${FLOW.length}`}>
-        {FLOW.map((_, i) => (
+      <View style={st.segments} accessibilityLabel={`Step ${step + 1} of ${total}`}>
+        {Array.from({ length: total }, (_, i) => (
           <View key={i} style={[st.segment, i <= step && st.segmentOn]} />
         ))}
       </View>
       <View style={st.backBtn} />
     </View>
+  );
+}
+
+// KJV, as in constants/confessions.ts.
+const STORY = {
+  nikao: { title: 'Nikao means\n"I overcome".', verse: 'For whatsoever is born of God overcometh the world.', ref: '1 John 5:4', line: 'It is the Greek word that the Bible uses. This app helps you live it.' },
+  shield: { title: 'The shield of faith', verse: 'Above all, taking the shield of faith, wherewith ye shall be able to quench all the fiery darts of the wicked.', ref: 'Ephesians 6:16', line: 'In Nikao, the shield blocks what you choose. On Home, tap the shield to see your protection. Its light tells you:' },
+  sword: { title: 'The sword of the Spirit', verse: 'And take the helmet of salvation, and the sword of the Spirit, which is the word of God.', ref: 'Ephesians 6:17', line: 'In Nikao, the sword is the Word you speak. When it gets hard, hold the sword button.' },
+} as const;
+
+/** The story before the choices: what the name means, then the two halves of the emblem. */
+function IntroStep({ at, next, header }: { at: keyof typeof STORY; next: () => void; header: React.ReactNode }) {
+  const t = STORY[at];
+  return (
+    <Screen header={header} footer={<Button label={at === 'sword' ? 'Set up Nikao' : 'Continue'} onPress={next} />}>
+      <View style={st.intro}>
+        {at === 'nikao'
+          ? <Seal size={300} />
+          : <Image source={at === 'shield' ? require('@/assets/emblem/art-shield.png') : require('@/assets/emblem/art-sword.png')} style={st.introArt} />}
+        <Text style={st.introTitle}>{t.title}</Text>
+        <Text style={st.introVerse}>{t.verse}</Text>
+        <Text style={st.introRef}>{t.ref}</Text>
+        <Text style={st.introLine}>{t.line}</Text>
+        {at === 'shield' && (
+          // The two states of the light on the Home emblem.
+          <View style={st.lights}>
+            {([[palette.accent, 'Protected'], [palette.error, 'Not protected']] as const).map(([color, label]) => (
+              <View key={label} style={st.light}><View style={[st.lightDot, { backgroundColor: color }]} /><Text style={st.lightText}>{label}</Text></View>
+            ))}
+          </View>
+        )}
+      </View>
+    </Screen>
   );
 }
 
@@ -171,17 +226,28 @@ async function turnOnGoals(goals?: string[]) {
   await save({ ...p, categories: { ...p.categories, ...Object.fromEntries(cats.map((c) => [c, true])) } }).catch(() => {});
 }
 
-const GOAL_ICONS: Record<string, IconName> = { porn: 'shield-checkmark', social: 'chatbubbles', shopping: 'bag-handle', video: 'film', gaming: 'game-controller', gambling: 'dice', other: 'ellipsis-horizontal' };
-const GOAL_SHORT: Record<string, string> = { porn: 'Porn and sexual content', social: 'Social media', shopping: 'Shopping', video: 'Binge watching', gaming: 'Gaming', gambling: 'Gambling', other: 'Something else' };
+/** "Something else" has no filter, so it becomes a block with their words as its name. Returns its id for them to fill in. */
+async function blockForOther(s: Settings) {
+  const name = s.goalOther?.trim();
+  if (!s.goals?.includes('other') || !name) return null;
+  const p = await load().catch(() => null);
+  if (!p || p.blocks.some((b) => b.name === name)) return null; // "Edit setup" runs this again
+  const block = newBlock(name);
+  return save({ ...p, blocks: [...p.blocks, block] }).then(() => block.id as string, () => null);
+}
+
+const GOAL_ICONS: Record<string, IconName> = { porn: 'shield-checkmark', social: 'chatbubbles', shopping: 'bag-handle', video: 'film', gaming: 'game-controller', gambling: 'dice', shorts: 'phone-portrait', news: 'newspaper', dating: 'heart', other: 'ellipsis-horizontal' };
+const GOAL_SHORT: Record<string, string> = { porn: 'Porn and sexual content', social: 'Social media', shopping: 'Shopping', video: 'Binge watching', gaming: 'Gaming', gambling: 'Gambling', shorts: 'Shorts and Reels', news: 'News', dating: 'Dating apps', other: 'Something else' };
 
 function GoalsStep({ s, update, next, header }: StepProps) {
-  const goals = s.goals ?? [];
-  const toggle = (id: string) => update({ goals: goals.includes(id) ? goals.filter((g) => g !== id) : [...goals, id] });
+  // Porn is always blocked, so it is always chosen: the tile shows it and cannot be cleared.
+  const goals = [...new Set(['porn', ...(s.goals ?? [])])];
+  const toggle = (id: string) => id !== 'porn' && update({ goals: goals.includes(id) ? goals.filter((g) => g !== id) : [...goals, id] });
   const other = goals.includes('other');
   return (
     <Screen header={header} footer={<Button label={goals.length ? `Continue · ${goals.length} chosen` : 'Continue'} onPress={next} disabled={!goals.length || (other && !s.goalOther?.trim())} />}>
       <Title>What do you want to overcome?</Title>
-      <Subtitle>Choose all that apply. Nikao turns on the matching filters.</Subtitle>
+      <Subtitle>Choose all that apply. Nikao blocks them for you. Porn is always blocked.</Subtitle>
       <View style={st.goalGrid}>
         {GOALS.map((g) => {
           const on = goals.includes(g.id);
@@ -197,8 +263,7 @@ function GoalsStep({ s, update, next, header }: StepProps) {
           );
         })}
       </View>
-      {other && <Field label="What is it?" value={s.goalOther ?? ''} onChangeText={(goalOther) => update({ goalOther })} maxLength={100} placeholder="e.g. news, YouTube at night" />}
-      <Text style={st.goalNote}>Porn is always blocked. Turning a filter off later needs your partner.</Text>
+      {other && <Field label="What is it?" value={s.goalOther ?? ''} onChangeText={(goalOther) => update({ goalOther })} maxLength={100} placeholder="e.g. YouTube at night" />}
     </Screen>
   );
 }
@@ -252,9 +317,7 @@ function PartnerStep({ s, update, next, header }: StepProps) {
   return (
     <Screen header={header} footer={footer}>
       <Title>Who's in your corner?</Title>
-      <Subtitle>
-        Like a sponsor. When you tap, they get this on WhatsApp straight away, with nothing for you to confirm:
-      </Subtitle>
+      <Subtitle>When you hold the sword button, they get this on WhatsApp:</Subtitle>
       <View style={st.bubble}>
         <Text style={st.bubbleText}>
           Your friend is having a rough moment. Please call them if you can. — Nikao
@@ -267,7 +330,7 @@ function PartnerStep({ s, update, next, header }: StepProps) {
       ) : sentTo ? (
         <>
           <Banner kind="info" icon="chatbubble-ellipses">
-            We sent a code to your partner on WhatsApp. Ask them for it. That's how they say yes.
+            Your partner has a code on WhatsApp. Ask them for it.
           </Banner>
           <Field
             label="6-digit code"
@@ -289,7 +352,7 @@ function PartnerStep({ s, update, next, header }: StepProps) {
             keyboardType="phone-pad"
             error={s.partnerPhone && !phoneOk ? 'Include the country code, e.g. +370…' : undefined}
           />
-          <Subtitle>Talk to them first. They'll get a code to give you, which is how they agree.</Subtitle>
+          <Subtitle>Talk to them first. They get a code to give you.</Subtitle>
         </>
       )}
       <Banner kind="error">{error}</Banner>
@@ -392,7 +455,7 @@ function ConfessionsStep({ s, update, next, header }: StepProps) {
   return (
     <Screen header={header} footer={<Button label={`Continue · ${s.confessionIds.length} chosen`} onPress={next} disabled={!s.confessionIds.length} />}>
       <Title>Remember who you are.</Title>
-      <Subtitle>These rotate on your cooldown screen. Keep the ones that speak to you.</Subtitle>
+      <Subtitle>Keep the ones that speak to you.</Subtitle>
       {CONFESSIONS.map((c) => (
         <Choice key={c.id} multi selected={s.confessionIds.includes(c.id)} onPress={() => toggle(c.id)} title={c.confession} detail={c.ref} />
       ))}
@@ -475,14 +538,11 @@ function PermissionsStep({ next, header }: StepProps) {
         n={1}
         done={ok.service}
         title="Cooldown lock"
-        detail={
-          restricted
-            ? 'First open App info, tap ⋮ (top right) → "Allow restricted settings". Then in Accessibility, switch on "Nikao cooldown lock".'
-            : 'In Accessibility, switch on "Nikao cooldown lock". It may be under "Installed apps".'
-        }
+        // Only some phones (Android 13+, app not from the Play Store) grey the switch; most only need the switch.
+        detail={`In Accessibility, switch on "Nikao cooldown lock".${restricted ? ' If the switch is grey, open App info first, tap ⋮ and "Allow restricted settings".' : ' It may be under "Installed apps".'}`}
       >
-        {restricted && <Button label="Open App info" kind="secondary" onPress={() => NikaoLock.openAppInfo()} />}
         <Button label="Open Accessibility" onPress={a11y.open} />
+        {restricted && !ok.service && <Button label="Switch is grey?" kind="secondary" onPress={() => NikaoLock.openAppInfo()} />}
       </StepCard>
 
       <StepCard n={2} done={ok.battery} title="Keep it running" detail="Battery savers can quietly switch the lock off. Let Nikao run in the background.">
@@ -514,15 +574,14 @@ function StepCard({
   children: React.ReactNode;
 }) {
   return (
-    <View style={[st.stepCard, done && { borderColor: palette.successSoft }]}>
+    <View style={st.stepCard}>
       <View style={st.stepHead}>
-        <View style={[st.stepNum, done && { backgroundColor: palette.success }]}>
-          {done ? <Ionicons name="checkmark" size={16} color={palette.onAccent} /> : <Text style={st.stepNumText}>{n}</Text>}
-        </View>
+        {/* One light, as everywhere: green is done, red is still to do. */}
+        <View style={[st.stepLight, done ? st.stepLightOn : !optional && { backgroundColor: palette.error, borderWidth: 0 }]} />
         <Text style={st.stepTitle}>{title}</Text>
         {optional && <Text style={st.stepTag}>Recommended</Text>}
       </View>
-      {done ? <Text style={[st.stepDetail, { color: palette.success }]}>Done</Text> : (
+      {done ? null : (
         <>
           <Text style={st.stepDetail}>{detail}</Text>
           <View style={{ gap: space.sm }}>{children}</View>
@@ -533,14 +592,23 @@ function StepCard({
 }
 
 const st = StyleSheet.create({
-  goalGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md },
-  goal: { width: '47.5%', flexGrow: 1, minHeight: 104, gap: space.md, padding: space.lg, borderRadius: radius.lg, backgroundColor: palette.card, borderWidth: 1, borderColor: palette.border, justifyContent: 'space-between' },
+  intro: { alignItems: 'center', gap: space.sm, paddingTop: space.lg },
+  lights: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: space.sm, marginTop: space.sm },
+  light: { flexDirection: 'row', alignItems: 'center', gap: space.sm, height: 40, paddingHorizontal: space.lg, borderRadius: radius.pill, backgroundColor: palette.card },
+  lightDot: { width: 10, height: 10, borderRadius: 5 },
+  lightText: { ...type.detail, color: palette.text },
+  introArt: { width: 175, height: 300 },
+  introTitle: { ...type.title, textAlign: 'center', marginTop: space.xl },
+  introVerse: { fontFamily: fonts.serifItalic, fontSize: 18, lineHeight: 28, color: palette.text, textAlign: 'center', marginTop: space.md },
+  introRef: { ...type.caption },
+  introLine: { ...type.body, color: palette.textSecondary, textAlign: 'center', marginTop: space.lg },
+  goalGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: space.md },
+  goal: { width: '48.2%', minHeight: 104, gap: space.md, padding: space.lg, borderRadius: radius.lg, backgroundColor: palette.card, borderWidth: 1, borderColor: 'transparent', justifyContent: 'space-between' },
   goalOn: { borderColor: palette.accent, backgroundColor: palette.accentSoft },
   goalTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   goalTick: { width: 22, height: 22, borderRadius: 7, borderWidth: 1.5, borderColor: palette.borderStrong, alignItems: 'center', justifyContent: 'center' },
   goalTickOn: { backgroundColor: palette.accent, borderColor: palette.accent },
   goalTitle: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 20, color: palette.text, letterSpacing: -0.2 },
-  goalNote: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 19, color: palette.textMuted },
   progressWrap: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.lg, paddingTop: space.sm, gap: space.md },
   backBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   segments: { flex: 1, flexDirection: 'row', gap: 6 },
@@ -577,10 +645,10 @@ const st = StyleSheet.create({
   stopSquare: { width: 32, height: 32, borderRadius: 6, backgroundColor: palette.onAccent },
   recordTime: { fontFamily: fonts.semibold, fontSize: 22, color: palette.text, fontVariant: ['tabular-nums'], letterSpacing: -0.4 },
   recordHint: { fontFamily: fonts.regular, fontSize: 14, color: palette.textSecondary },
-  stepCard: { backgroundColor: palette.card, borderRadius: radius.lg, borderWidth: 1, borderColor: palette.border, padding: space.lg, gap: space.md },
+  stepCard: { backgroundColor: palette.card, borderRadius: radius.lg, padding: space.lg, gap: space.md },
+  stepLight: { width: 8, height: 8, borderRadius: 4, borderWidth: 1.5, borderColor: palette.textMuted },
+  stepLightOn: { backgroundColor: palette.accent, borderWidth: 0, boxShadow: `0px 0px 8px ${palette.accentGlow}` },
   stepHead: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  stepNum: { width: 28, height: 28, borderRadius: 14, backgroundColor: palette.accentSoft, alignItems: 'center', justifyContent: 'center' },
-  stepNumText: { fontFamily: fonts.bold, fontSize: 14, color: palette.accent },
   stepTitle: { flex: 1, fontFamily: fonts.semibold, fontSize: 17, color: palette.text, letterSpacing: -0.3 },
   stepTag: { fontFamily: fonts.medium, fontSize: 12, color: palette.textSecondary },
   stepDetail: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 21, color: palette.textSecondary },

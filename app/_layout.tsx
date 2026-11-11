@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { AppState, View } from 'react-native';
-import { Stack } from 'expo-router';
+import { Stack, router, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -12,6 +12,10 @@ import { store, syncPartner } from '@/services/store';
 import { Sidebar, TabBar, useWide } from '@/components/nav';
 import { HostedGate } from '@/components/hosted';
 import { initPush } from '@/services/push';
+import { isWatching } from '@/services/partner';
+
+// Open before onboarding is done: Home sends a new person to onboarding, and the block screens must always show.
+const OPEN = ['/', '/onboarding', '/blocked', '/sos', '/devices'];
 
 export default function RootLayout() {
   const wide = useWide();
@@ -38,6 +42,13 @@ export default function RootLayout() {
     });
     return () => sub.remove();
   }, []);
+  // Onboarding is done when its answers are saved (at "Finish"). Until then every page leads to Home,
+  // which starts the onboarding; a partner with no setup of their own keeps the app.
+  const path = usePathname();
+  useEffect(() => {
+    if (OPEN.includes(path)) return;
+    Promise.all([store.settings(), isWatching()]).then(([s, watching]) => { if (!s && !watching) router.replace('/'); }, () => {});
+  }, [path]);
   if (!loaded) return null;
 
   return (
