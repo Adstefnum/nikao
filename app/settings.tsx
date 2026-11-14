@@ -2,7 +2,8 @@ import { useCallback, useState } from 'react';
 import { Platform, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import NikaoLock from '@/modules/nikao-lock';
-import { Screen, Section } from '@/components/ui';
+import { Banner, Screen, Section } from '@/components/ui';
+import { account } from '@/services/policy';
 import { Tile, grid } from '@/components/tile';
 import { usePolicy } from '@/components/lockgate';
 import { fmtMin, when } from '@/services/format';
@@ -27,8 +28,21 @@ export default function SettingsScreen() {
   const [s, setS] = useState<S | null>(null);
   const [watching, setWatching] = useState(false);
   const [layers, setLayers] = useState(0); // Android: protection layers that are on, of 5
+  const [google, setGoogle] = useState(false);
+  const [error, setError] = useState('');
+  // Sign in after onboarding ("Not now" there): the account, with its blocks, lock, partner and answers, comes to this phone.
+  const signIn = async () => {
+    setError('');
+    try {
+      if ((await account.google()) === undefined) return; // closed the picker
+      const [a, w] = await Promise.all([store.settings(), isWatching()]);
+      setS(a), setWatching(w), setGoogle(true);
+    } catch (e: any) {
+      setError(e.message);
+    }
+  };
   useFocusEffect(useCallback(() => {
-    Promise.all([store.settings(), isWatching()]).then(([a, w]) => (setS(a), setWatching(w)));
+    Promise.all([store.settings(), isWatching(), account.signedIn()]).then(([a, w, g]) => (setS(a), setWatching(w), setGoogle(g)));
     if (android) setLayers([NikaoLock.isBatteryUnrestricted(), NikaoLock.isAdminOn(), NikaoLock.isVpnOn(), NikaoLock.isNotifAccessOn(), NikaoLock.isServiceEnabled()].filter(Boolean).length);
   }, []));
   const open = (policy?.installsOpenUntil ?? 0) > Date.now();
@@ -52,7 +66,9 @@ export default function SettingsScreen() {
         {policy && <Tile small icons={['download-outline']} tone={open ? 'on' : undefined} title="Install an app" lines={[open ? `Open until ${new Date(policy.installsOpenUntil).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'Opens for 15 minutes']} onPress={open ? undefined : () => commit({ ...policy, installsOpenUntil: installWindow(policy) })} />}
         {android && <Tile small icons={['construct-outline']} tone={layers === 5 ? 'on' : 'warn'} title="Protection setup" lines={[`${layers} of 5 layers on`]} onPress={go('/protection')} />}
         <Tile small icons={['phone-portrait-outline']} title="Devices and sync" lines={['Phone, computer']} onPress={go('/devices')} />
+        {Platform.OS !== 'web' && <Tile small icons={['logo-google']} tone={google ? 'on' : 'off'} title="Google sign-in" lines={[google ? 'Signed in' : 'Same setup on every device']} onPress={google ? undefined : signIn} />}
       </View>
+      <Banner kind="error">{error}</Banner>
 
       {modal}
     </Screen>

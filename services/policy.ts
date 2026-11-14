@@ -68,9 +68,27 @@ export const account = {
         : await post<R>(`${RELAY}/api/account/google`, { idToken, current: await account.get() });
     await link({ id: r.id, key: r.key }); // also restores the onboarding answers
     await set('watching', (r.watching ?? 0) > 0);
+    await set('google', true);
     return r.settings;
   },
+  /** True after a Google sign-in on this device (until it is unlinked). */
+  signedIn: async () => !!(await get<boolean>('google')),
 };
+
+/**
+ * Sync is on by default: a phone with no account makes one when the onboarding is done.
+ * iOS sends DNS through the relay (the full lists) only with an account. A person who
+ * unlinks in Devices stays unlinked.
+ */
+export async function ensureAccount() {
+  if (DAEMON !== null || HOSTED || !RELAY) return;
+  try {
+    if ((await account.get()) || !(await store.settings()) || (await get('syncOff'))) return;
+    await account.create();
+  } catch {
+    /* offline: the next app start tries again */
+  }
+}
 
 /** Saves the onboarding answers on the account (no-op without one). */
 export async function pushSettings(s: Settings) {
@@ -108,6 +126,7 @@ export async function link(a: Account) {
   } else {
     const { policy } = await post<{ policy: Policy }>(`${RELAY}/api/policy/get`, a); // validates
     await set('account', a);
+    await AsyncStorage.removeItem('syncOff');
     await set('policy', policy);
     NikaoLock.setAccount(RELAY, a.id, a.key); // blocked tries → partner digest and alerts
     await restoreSettings(a);
@@ -115,10 +134,11 @@ export async function link(a: Account) {
   }
 }
 export async function unlink() {
-  await AsyncStorage.multiRemove(['watching']);
+  await AsyncStorage.multiRemove(['watching', 'google']);
   if (DAEMON !== null) await post('/local/account', { unlink: true });
   else {
     await AsyncStorage.removeItem('account');
+    await set('syncOff', true); // their choice: ensureAccount() does not make a new account
     if (HOSTED) await AsyncStorage.removeItem('settings'); // a shared browser: the next account brings its own
     NikaoLock.setAccount(null, null, null);
   }

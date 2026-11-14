@@ -19,7 +19,7 @@ import { IosPermissionsStep } from '@/components/iossetup';
 import { CONFESSIONS } from '@/constants/confessions';
 import { fonts, palette, radius, space, type } from '@/constants/theme';
 import { Seal } from '@/components/seal';
-import { account, load, pushSettings, save } from '@/services/policy';
+import { account, ensureAccount, load, pushSettings, save } from '@/services/policy';
 import { GOALS, goalCategories } from '@/constants/goals';
 import { newBlock } from '@/shared/engine.js';
 import { relay } from '@/services/relay';
@@ -82,6 +82,7 @@ export default function Onboarding() {
   const next = async () => {
     if (step < flow.length - 1) return setAt(flow[step + 1]);
     await store.saveSettings(s);
+    await ensureAccount(); // sync is on by default ("Not now" at the Google step still gets an account)
     await pushSettings(s); // every other device signs in and skips onboarding
     await turnOnGoals(s.goals); // what they chose to overcome is blocked from here on; the core filters are always on
     const own = await blockForOther(s);

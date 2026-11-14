@@ -7,7 +7,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Geist_300Light, Geist_400Regular, Geist_500Medium, Geist_600SemiBold } from '@expo-google-fonts/geist';
 import { LibreBaskerville_400Regular, LibreBaskerville_400Regular_Italic } from '@expo-google-fonts/libre-baskerville';
 import { palette } from '@/constants/theme';
-import { apply, foldQuickAdds, sendShieldTries } from '@/services/policy';
+import { apply, ensureAccount, foldQuickAdds, sendShieldTries } from '@/services/policy';
 import { store, syncPartner } from '@/services/store';
 import { Sidebar, TabBar, useWide } from '@/components/nav';
 import { HostedGate } from '@/components/hosted';
@@ -31,6 +31,7 @@ export default function RootLayout() {
   // current one (also pulls edits made on other devices and refreshes lists).
   useEffect(() => {
     initPush();
+    ensureAccount(); // phones that finished onboarding with no account
     foldQuickAdds().catch(() => {}).finally(() => apply().catch(() => {}));
     store.settings().then(syncPartner, () => {});
     sendShieldTries().catch(() => {});
