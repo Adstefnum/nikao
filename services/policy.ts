@@ -278,7 +278,7 @@ export async function apply(policy?: Policy, refreshLists = false) {
   await refreshCatalog();
   const p = policy ?? (await load());
   const host = RELAY?.replace(/^https?:\/\//, '').split('/')[0];
-  const c = compile(p, { listDomains: await listDomains(listUrls(p), refreshLists), alwaysAllow: host ? [host] : [] });
+  const c = compile(p, { listDomains: await listDomains(listUrls(p), refreshLists), alwaysAllow: host ? [host] : [], ios: Platform.OS === 'ios' });
   NikaoLock.setPolicy(JSON.stringify(c));
 }
 
