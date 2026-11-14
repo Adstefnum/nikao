@@ -151,6 +151,17 @@ final class Blocker {
     store.webContent.blockedByFilter = .auto(Set(filterDomains(c).map { WebDomain(domain: $0) }), except: Set(allow))
     // Strict mode: iOS refuses to delete Nikao (the Android device-admin guard).
     store.application.denyAppRemoval = (c["strict"] as? Bool) == true
+    // Other browsers and VPN apps (IOS_APPS in shared/lists.js), and the app ids in blocks: iOS hides them.
+    // With no VPN app, the DNS filter holds in Chrome too; Safari also has the content blocker.
+    let ids = (c["iosBlockedApps"] as? [String] ?? []) + alwaysRules(c).flatMap { $0["apps"] as? [String] ?? [] }
+    store.application.blockedApplications = ids.isEmpty ? nil : Set(ids.map { Application(bundleIdentifier: $0) })
+    // Install guard: no new apps (a VPN or a browser not in the list yet) outside an install window.
+    let now = Date().timeIntervalSince1970 * 1000
+    let openFor = (c["installsOpenUntil"] as? Double ?? 0) - now
+    store.application.denyAppInstallation = (c["guardInstalls"] as? Bool) == true && openFor <= 0
+    // ponytail: closes the window only while the app is alive, else on the next app open;
+    // a DeviceActivityMonitor extension is the upgrade.
+    if openFor > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + openFor / 1000 + 1) { [weak self] in self?.applyStore() } }
     if let sel = selection {
       store.shield.applications = sel.applicationTokens.isEmpty ? nil : sel.applicationTokens
       store.shield.applicationCategories = sel.categoryTokens.isEmpty ? nil : .specific(sel.categoryTokens)
