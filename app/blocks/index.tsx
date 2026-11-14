@@ -1,19 +1,16 @@
-import { useState } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { Fab, Screen, Section } from '@/components/ui';
 import { Tile, grid } from '@/components/tile';
 import { usePolicy } from '@/components/lockgate';
-import { BlockSheet, blockContents, blockStatus, useAddBlock } from '@/components/blocksheet';
+import { blockContents, blockStatus } from '@/components/blocksheet';
 import { palette, space, type } from '@/constants/theme';
 import { CATEGORIES, CORE, compile, ruleActive } from '@/shared/engine.js';
 import { describeSchedule } from '@/services/format';
 
 /** How many blocks run now, then the list with a status light each. */
 export default function Blocks() {
-  const { policy, commit, modal, busy } = usePolicy();
-  const [sheet, setSheet] = useState(false);
-  const add = useAddBlock(policy, commit);
+  const { policy, modal, busy } = usePolicy();
   if (!policy) return null;
   const now = Date.now();
   const rules = new Map(compile(policy).rules.map((r: any) => [r.id, r]));
@@ -30,7 +27,7 @@ export default function Blocks() {
 
   return (
     <Screen
-      fab={<Fab label="Block something" loading={busy} onPress={() => setSheet(true)}><Image source={require('@/assets/emblem/glyph-shield.png')} style={st.fabArt} /></Fab>}
+      fab={<Fab label="Block something" loading={busy} onPress={() => router.push('/add')}><Image source={require('@/assets/emblem/glyph-shield.png')} style={st.fabArt} /></Fab>}
       // The figure stays put; the list scrolls under it.
       header={
         <View style={st.hero}>
@@ -52,7 +49,6 @@ export default function Blocks() {
           return <Tile key={b.id} icons={kinds.length ? kinds : ['ellipse-outline']} tone={state[i].tone} label={state[i].label} title={b.name} lines={[blockContents(b), describeSchedule(b)]} onPress={() => router.push(`/blocks/${b.id}`)} />;
         })}
       </View>
-      {sheet && <BlockSheet onClose={() => setSheet(false)} add={add} policy={policy} commit={commit} />}
       {modal}
     </Screen>
   );
