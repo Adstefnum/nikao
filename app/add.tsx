@@ -33,7 +33,11 @@ export default function Add() {
   const add = async (e: Pick<Entry, 'apps' | 'sites' | 'keywords'>, name: string) => {
     setDone('');
     const r = await commit(addToMyList(policy, e));
-    if (r?.status === 'applied') (setDone(`${name} is blocked.`), setQ(''));
+    if (r?.status !== 'applied') return;
+    setQ('');
+    // iPhone: iOS blocks an app only when the person picks it in Apple's own list, so the list opens for the app itself.
+    if (Platform.OS === 'ios' && e.apps.length) return NikaoLock.pickApps().then((n) => setDone(n ? `${name} is blocked.` : `The ${name} website is blocked. Choose the app in Apple's list to block it too.`));
+    setDone(`${name} is blocked.`);
   };
   // iPhone: Apple's own picker (it gives no app names to Nikao). Android and the computer: the installed apps, with their icons.
   const installed = () => (Platform.OS === 'ios' ? NikaoLock.pickApps().then((n) => setDone(n ? 'The apps you chose are blocked.' : '')) : setPicker(true));

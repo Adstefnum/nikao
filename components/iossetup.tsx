@@ -15,16 +15,16 @@ import { apply } from '@/services/policy';
 // Builds without Apple's FamilyControls approval: DNS filter and Safari blocker only.
 const SCREEN_TIME = Constants.expoConfig?.extra?.screenTime !== false;
 
-type IosState = { screenTime: boolean; dns: { saved: boolean; enabled: boolean }; safari: boolean; apps: number };
+type IosState = { screenTime: boolean; dns: { saved: boolean; enabled: boolean }; safari: boolean; apps: number; bypass: string[] };
 
 async function readIos(): Promise<IosState> {
   const [dns, safari] = await Promise.all([NikaoLock.dnsStatus(), NikaoLock.isContentBlockerOn()]);
-  return { screenTime: SCREEN_TIME && NikaoLock.isServiceEnabled(), dns, safari, apps: NikaoLock.shieldCount() };
+  return { screenTime: SCREEN_TIME && NikaoLock.isServiceEnabled(), dns, safari, apps: NikaoLock.shieldCount(), bypass: NikaoLock.bypassApps() };
 }
 
 /** Re-reads the state on focus and each time the user comes back from Settings. */
 function useIosState() {
-  const [s, setS] = useState<IosState>({ screenTime: false, dns: { saved: false, enabled: false }, safari: false, apps: 0 });
+  const [s, setS] = useState<IosState>({ screenTime: false, dns: { saved: false, enabled: false }, safari: false, apps: 0, bypass: [] });
   const refresh = useCallback(() => readIos().then(setS, () => {}), []);
   useFocusEffect(
     useCallback(() => {
@@ -48,7 +48,7 @@ async function turnOnScreenTime(refresh: () => void) {
 export function IosProtection() {
   const { policy, commit, modal, error } = usePolicy();
   const { s, refresh } = useIosState();
-  const done = (s.screenTime || !SCREEN_TIME) && s.dns.enabled && s.safari;
+  const done = (s.screenTime || !SCREEN_TIME) && s.dns.enabled && s.safari && !s.bypass.length;
 
   useEffect(() => {
     apply(); // make sure Screen Time, DNS and Safari have the latest policy
@@ -67,7 +67,7 @@ export function IosProtection() {
         <Banner kind="success" icon="shield-checkmark">Protection is on. Adult sites, VPNs and proxies are blocked in every app, and Safari checks every address.</Banner>
       ) : (
         <Card style={{ padding: space.lg, gap: space.md }}>
-          <Body>iPhone and iPad need three switches. Do each step, then come back. The marks turn green by themselves.</Body>
+          <Body>iPhone and iPad need these steps. Do each one, then come back. The marks turn green by themselves.</Body>
         </Card>
       )}
       {SCREEN_TIME && <IosStep
@@ -84,11 +84,21 @@ export function IosProtection() {
       />
       <IosStep ok={s.safari} title="Safari filter" detail={`Blocks pages and searches with blocked words. ${SAFARI_PATH}`} action={{ label: 'Open Settings', onPress: () => NikaoLock.openSettings() }} />
 
+      {/* iOS cannot block an app by id, only hide it; a browser with a VPN inside, or a VPN app, gets around the DNS filter. */}
+      <IosStep
+        ok={!s.bypass.length}
+        title="Other browsers and VPN apps"
+        detail={s.bypass.length
+          ? `Delete these apps: ${s.bypass.join(', ')}. For each one: swipe down on the home screen, type its name, hold its icon, tap Delete App. Safari and Chrome stay.`
+          : 'None found. Safari and Chrome are the browsers Nikao filters, and new apps need an install window.'}
+        action={{ label: 'Check again', onPress: refresh }}
+      />
+
       {SCREEN_TIME && <>
 
       <Section>Apps</Section>
       <Card style={{ padding: space.lg, gap: space.md }}>
-        <Body muted>{s.apps ? `${s.apps} apps, categories or sites shielded. ` : ''}Pick apps to shield. You can add more later, but not remove them here.</Body>
+        <Body muted>{s.apps ? `${s.apps} apps, categories or sites shielded. ` : ''}Pick apps to shield. Also pick any other browser or VPN app that the step above did not find. You can add more later, but not remove them here.</Body>
         <Button label="Choose apps to block" kind="secondary" icon="apps-outline" disabled={!s.screenTime} onPress={() => NikaoLock.pickApps().then(refresh)} />
       </Card>
 

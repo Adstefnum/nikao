@@ -1,6 +1,22 @@
 import { existsSync } from 'node:fs';
 import { ExpoConfig, ConfigContext } from 'expo/config';
 
+/**
+ * Browsers (not Safari or Chrome) and VPN apps the iPhone app can find by their link type (scheme → name).
+ * iOS shields an app only from Apple's picker, never by id, so setup asks the person to delete these.
+ * iOS allows 50 link types. ponytail: from memory, each one confirmed only when a phone with that app finds it.
+ */
+const BYPASS_APPS: Record<string, string> = {
+  firefox: 'Firefox', 'firefox-focus': 'Firefox Focus', brave: 'Brave', 'touch-http': 'Opera', 'opera-http': 'Opera', 'opera-gx': 'Opera GX',
+  'microsoft-edge-http': 'Microsoft Edge', ddgQuickLink: 'DuckDuckGo', onionhttp: 'Onion Browser', alohabrowser: 'Aloha', 'yandexbrowser-open-url': 'Yandex Browser',
+  ucbrowser: 'UC Browser', puffin: 'Puffin', dolphin: 'Dolphin', vivaldi: 'Vivaldi', ecosia: 'Ecosia', orion: 'Orion', arcmobile2: 'Arc Search',
+  nordvpn: 'NordVPN', expressvpn: 'ExpressVPN', protonvpn: 'Proton VPN', surfshark: 'Surfshark', tunnelbear: 'TunnelBear', psiphon: 'Psiphon', wireguard: 'WireGuard',
+  openvpn: 'OpenVPN', windscribe: 'Windscribe', cyberghost: 'CyberGhost', hotspotshield: 'Hotspot Shield', mullvad: 'Mullvad VPN', piavpn: 'Private Internet Access',
+  shadowrocket: 'Shadowrocket',
+  // Any app that takes these links is a proxy client.
+  ss: 'A proxy app', vmess: 'A proxy app', vless: 'A proxy app', trojan: 'A proxy app', clash: 'A proxy app',
+};
+
 const config = ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: 'Nikao',
@@ -19,6 +35,8 @@ const config = ({ config }: ConfigContext): ExpoConfig => ({
     deploymentTarget: '16.4', // FamilyControls .individual needs 16; Expo 57 needs 16.4
     infoPlist: {
       ITSAppUsesNonExemptEncryption: false,
+      LSApplicationQueriesSchemes: Object.keys(BYPASS_APPS),
+      NikaoBypassApps: BYPASS_APPS, // read by Blocker.swift
       NSFamilyControlsUsageDescription: 'Nikao uses Screen Time to block adult sites and the apps you choose, and to stop itself being deleted in strict mode.',
     },
     // Entitlements and the Safari / shield extensions: ./plugins/withIosBlocker.

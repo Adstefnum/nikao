@@ -57,6 +57,8 @@ public class NikaoLockModule: Module {
       }
     }
     Function("shieldCount") { self.b.shieldCount }
+    // Other browsers and VPN apps still on the phone, by name; while there are any, iOS lets apps be deleted.
+    Function("bypassApps") { () -> [String] in self.b.refreshBypass() }.runOnQueue(.main)
 
     // ---- DNS filter (DNS-over-HTTPS profile)
 
@@ -89,6 +91,7 @@ public class NikaoLockModule: Module {
   }
 
   private func refresh() {
+    DispatchQueue.main.async { self.b.refreshBypass() }
     b.refreshDns()
     b.refreshSafari()
   }

@@ -150,11 +150,11 @@ final class Blocker {
     let allow = (c["allowDomains"] as? [String] ?? []).prefix(Self.maxFilterDomains).map { WebDomain(domain: $0) }
     store.webContent.blockedByFilter = .auto(Set(filterDomains(c).map { WebDomain(domain: $0) }), except: Set(allow))
     // Strict mode: iOS refuses to delete Nikao (the Android device-admin guard).
-    store.application.denyAppRemoval = (c["strict"] as? Bool) == true
-    // Other browsers and VPN apps (IOS_APPS in shared/lists.js), and the app ids in blocks: iOS hides them.
-    // With no VPN app, the DNS filter holds in Chrome too; Safari also has the content blocker.
-    let ids = (c["iosBlockedApps"] as? [String] ?? []) + alwaysRules(c).flatMap { $0["apps"] as? [String] ?? [] }
-    store.application.blockedApplications = ids.isEmpty ? nil : Set(ids.map { Application(bundleIdentifier: $0) })
+    // It holds for every app, so it waits while a browser or VPN app must still be deleted (bypassFound).
+    store.application.denyAppRemoval = (c["strict"] as? Bool) == true && bypassFound.isEmpty
+    // blockedApplications only hides the icon (the app still opens from search), so Nikao does not use it;
+    // nil also brings back the icons an older build hid.
+    store.application.blockedApplications = nil
     // Install guard: no new apps (a VPN or a browser not in the list yet) outside an install window.
     let now = Date().timeIntervalSince1970 * 1000
     let openFor = (c["installsOpenUntil"] as? Double ?? 0) - now
@@ -168,6 +168,19 @@ final class Blocker {
       store.shield.webDomains = sel.webDomainTokens.isEmpty ? nil : sel.webDomainTokens
       store.shield.webDomainCategories = sel.categoryTokens.isEmpty ? nil : .specific(sel.categoryTokens)
     }
+  }
+
+  // MARK: Other browsers and VPN apps on the phone
+
+  /// Names of the browsers (not Safari or Chrome) and VPN apps found by link type; the table is
+  /// NikaoBypassApps in Info.plist (app.config.ts). Call on the main thread (canOpenURL).
+  private(set) var bypassFound: [String] = []
+  @discardableResult
+  func refreshBypass() -> [String] {
+    let table = Bundle.main.object(forInfoDictionaryKey: "NikaoBypassApps") as? [String: String] ?? [:]
+    let found = Set(table.filter { URL(string: "\($0.key)://").map(UIApplication.shared.canOpenURL) ?? false }.values).sorted()
+    if found != bypassFound { bypassFound = found; applyStore() } // opens or closes app deletion
+    return found
   }
 
   // MARK: Apps picked with Apple's FamilyActivityPicker

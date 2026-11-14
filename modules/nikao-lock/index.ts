@@ -61,6 +61,8 @@ type NikaoLock = {
   /** Apple's app picker. Add-only: chosen apps, categories and sites get shielded. Resolves with the count. */
   pickApps(): Promise<number>;
   shieldCount(): number;
+  /** Names of other browsers and VPN apps found on the iPhone. Nikao cannot block them by id, so the person deletes them. */
+  bypassApps(): string[];
   /** DNS profile state. saved but not enabled = select "Nikao" in Settings → General → VPN & Device Management → DNS. */
   dnsStatus(): Promise<{ saved: boolean; enabled: boolean }>;
   /** Settings → Safari → Extensions → Nikao. */
