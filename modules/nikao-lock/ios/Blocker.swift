@@ -259,9 +259,15 @@ final class Blocker {
     var domains: [String] = []
     var seen = Set<String>()
     var terms = Set<String>()
+    var words = Set<String>()
     for r in rules where (r["blockAll"] as? Bool) != true {
       for dom in r["domains"] as? [String] ?? [] where seen.insert(dom).inserted { domains.append(dom) }
-      for t in splitAlternation(r["text"] as? String ?? "") { if let f = webkitFilter(t) { terms.insert(f) } }
+      for t in splitAlternation(r["text"] as? String ?? "") {
+        // "\bntr\b" as a substring hits "flowEntry" in a Google sign-in address.
+        if t.count > 4, t.hasPrefix("\\b"), t.hasSuffix("\\b") {
+          if let f = webkitFilter(String(t.dropFirst(2).dropLast(2))) { words.insert(f) }
+        } else if let f = webkitFilter(t) { terms.insert(f) }
+      }
     }
     for chunk in stride(from: 0, to: min(domains.count, maxSafariDomains), by: 500) {
       let part = domains[chunk ..< min(chunk + 500, domains.count)].map { "*" + $0 }
@@ -269,6 +275,12 @@ final class Blocker {
     }
     for t in terms.sorted() {
       out.append(["trigger": ["url-filter": t, "url-filter-is-case-sensitive": false, "resource-type": ["document"]], "action": ["type": "block"]])
+    }
+    // Whole-word terms: WebKit has no "\b", so a letter or digit may not touch the word on either side.
+    for t in words.sorted() {
+      for f in ["\(wordEdge)\(t)\(wordEdge)", "\(wordEdge)\(t)$"] {
+        out.append(["trigger": ["url-filter": f, "url-filter-is-case-sensitive": false, "resource-type": ["document"]], "action": ["type": "block"]])
+      }
     }
     if !allow.isEmpty {
       out.append(["trigger": ["url-filter": ".*", "if-domain": allow.map { "*" + $0 }], "action": ["type": "ignore-previous-rules"]])
@@ -294,8 +306,10 @@ final class Blocker {
   /// and one bad filter (non-ASCII too) makes Safari drop the whole list. So: the engine's
   /// word separator becomes a character class, whole-word keywords become substrings,
   /// non-ASCII becomes the percent-encoding that Safari matches in URLs, and anything
-  /// else with regex syntax is skipped.
+  /// else with regex syntax is skipped. Whole-word terms come here without their "\b"
+  /// (safariRules adds the word edges).
   static let engineSep = "(?:[\\s_+.%-](?:20)?)+"
+  static let wordEdge = "[^a-zA-Z0-9]"
   static func webkitFilter(_ term: String) -> String? {
     var t = term.replacingOccurrences(of: engineSep, with: "[-+_.%20]+")
       .replacingOccurrences(of: "\\b", with: "")
