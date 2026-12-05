@@ -57,3 +57,7 @@ Secrets live in `relay/.env.local` and `.env.local` (both gitignored). The app r
 ## Testers (Android 13+)
 
 Sideloaded apps need App info → ⋮ → "Allow restricted settings" before the lock can be enabled. Onboarding walks them through it.
+
+## License
+
+Copyright (C) 2026 Stephen Adesina. Licensed under the [GNU Affero General Public License v3.0](LICENSE).
