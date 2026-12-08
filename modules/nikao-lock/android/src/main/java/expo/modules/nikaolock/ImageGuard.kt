@@ -29,9 +29,9 @@ import java.util.concurrent.Executors
  * While a browser, a feed app, YouTube or Telegram is in front, it takes an
  * accessibility screenshot at most every [INTERVAL_MS] (API 30+), runs the NSFWJS
  * MobileNetV2 model as TFLite on it, and on an unsafe screen covers the display with
- * a blurred copy (TYPE_ACCESSIBILITY_OVERLAY), then goes Back. After [PAGE_COUNT]
- * unsafe screens within [WINDOW_MS], [onBlock] runs: LockService shows its block
- * screen and counts a try. The screenshot never leaves the phone and is not stored.
+ * a blurred copy (TYPE_ACCESSIBILITY_OVERLAY), then goes Back. It never shows the
+ * block screen or counts a try: only a blocked site, app or keyword does that.
+ * The screenshot never leaves the phone and is not stored.
  *
  * Thresholds match shared/nsfw.js. Needs:
  *  - `android:canTakeScreenshot="true"` in res/xml/nikao_lock_service.xml,
@@ -40,18 +40,13 @@ import java.util.concurrent.Executors
  * Without the asset or below API 30, [onScreen] does nothing.
  *
  * ponytail: LockService should call it in two places, and nothing else:
- *   onServiceConnected():  imageGuard = ImageGuard(this) { why -> block("img:$current", "Image filter", appLabel(current ?: ""), Hit("Image filter", why), back = true) }
+ *   onServiceConnected():  imageGuard = ImageGuard(this)
  *   handle(event), after the app/URL checks pass:  if (pkg in browserPkgs || pkg in Policy.feedApps) imageGuard.onScreen(pkg)
  * and imageGuard.close() in onDestroy().
  */
-class ImageGuard(
-  private val service: AccessibilityService,
-  private val onBlock: (why: String) -> Unit,
-) {
+class ImageGuard(private val service: AccessibilityService) {
   companion object {
     const val INTERVAL_MS = 2_000L
-    const val PAGE_COUNT = 3 // NSFW.pageCount
-    const val WINDOW_MS = 120_000L
     const val MODEL = "nsfw_mobilenet_v2.tflite"
     private const val SIZE = 224
     private const val HIDE_MS = 1_500L
@@ -79,7 +74,6 @@ class ImageGuard(
   private val pixels = IntArray(SIZE * SIZE)
   @Volatile private var busy = false
   private var lastShot = 0L
-  private val hits = ArrayDeque<Long>()
   private var overlay: FrameLayout? = null
 
   val available: Boolean get() = interpreter != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
@@ -135,16 +129,8 @@ class ImageGuard(
     return verdict(output[0])
   }
 
+  @Suppress("UNUSED_PARAMETER")
   private fun unsafe(pkg: String, why: String, small: Bitmap) {
-    val now = System.currentTimeMillis()
-    hits.addLast(now)
-    while (hits.isNotEmpty() && now - hits.first() > WINDOW_MS) hits.removeFirst()
-    if (hits.size >= PAGE_COUNT) {
-      hits.clear()
-      small.recycle()
-      onBlock("${PAGE_COUNT} explicit pictures")
-      return
-    }
     show(small)
     // Leave the post or page, then uncover: the picture is gone when the cover lifts.
     main.postDelayed({

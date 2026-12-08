@@ -213,6 +213,9 @@ export async function asAccount<T>(path: 'account/exception' | 'account/event' |
   return post<T>(`${RELAY}/api/${path}`, { ...body, ...a });
 }
 
+/** The newest blocked try on any device of this account (0 = none yet): "Clean for" is the same everywhere. */
+export const lastTry = () => asAccount<{ lastTry: number }>('account/event', { last: true }).then((r) => r.lastTry || 0);
+
 export type ExceptionRequest = {
   id: string;
   kind: 'domain' | 'keyword';

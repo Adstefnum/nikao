@@ -120,7 +120,7 @@ class LockService : AccessibilityService() {
     Policy.loadQuick(this)
     refreshPackages()
     // On-device image filter: screenshots of browsers and feed apps, classified here, never stored or sent.
-    imageGuard = ImageGuard(this) { why -> current?.let { block("img:$it", "Image filter", appLabel(it), Hit("image", "Image filter", why), back = true) } }
+    imageGuard = ImageGuard(this)
     androidx.core.content.ContextCompat.registerReceiver(this, userSwitch, android.content.IntentFilter(Intent.ACTION_USER_BACKGROUND), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
     Tamper.check(this, force = true)
     healVpn(System.currentTimeMillis()) // at boot this runs well before BOOT_COMPLETED reaches us
@@ -398,12 +398,19 @@ class LockService : AccessibilityService() {
     if (pkg in INSTALLERS) {
       val all = texts.joinToString(" ").lowercase()
       if (!Regex("\\binstall\\b").containsMatchIn(all) || "update" in all || "uninstall" in all) return false
+      // An install window (opened through the lock) also covers an app's official APK, for apps Play won't offer this phone.
+      if (System.currentTimeMillis() < Policy.installsOpenUntil) return false
       block("install", "Installing is locked", "Installing apps from files", Hit("installs", "Install guard", "New apps can only come from the store"), back = true)
       return true
     }
-    if (texts.none { it.equals("Install", true) || it.equals("Get", true) }) return false
+    val button = texts.indexOfFirst { it.equals("Install", true) || it.equals("Get", true) }
+    if (button < 0) return false
     val re = Policy.storeWords ?: BYPASS_APP
-    texts.firstNotNullOfOrNull { re.find(it)?.value }?.let { word ->
+    // Inside an install window (opened through the lock), only what sits above the Install button counts: the app's
+    // name and maker. A work app (Beeper) whose reviews or "similar apps" say "anonymous" or "VPN" can then install;
+    // an app named for a VPN or a browser stays closed.
+    val open = System.currentTimeMillis() < Policy.installsOpenUntil
+    (if (open) texts.take(button) else texts).firstNotNullOfOrNull { re.find(it)?.value }?.let { word ->
       block("store:$word", "App blocked", "Store page for a \"$word\" app", Hit("installs", "Install guard", "Apps that get around Nikao or that you block can't be installed"), back = true)
       return true
     }

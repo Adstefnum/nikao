@@ -12,7 +12,12 @@ import java.net.HttpURLConnection
 import java.net.InetAddress
 import java.net.URL
 import java.nio.ByteBuffer
+import java.util.concurrent.Callable
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import java.util.concurrent.Future
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 /**
  * Nikao's own DNS filter, as a local VPN (no Cloudflare app needed). Only DNS goes
@@ -169,6 +174,11 @@ object Dns {
     // Allowance rules only; skip the usage read (it touches prefs) on every query otherwise.
     val usage = if (Policy.rules.any { it.limitMin > 0 }) Policy.ruleUsage(Tracker.appMinutes(vpn)) else emptyMap()
     Policy.matchDomain(host, now, usage)?.let { return blocked(q, qEnd + 4, qtype) }
+    if ((qtype == 1 || qtype == 28) && PageCheck.watched(host)) when (PageCheck.verdict(host)) {
+      true -> return blocked(q, qEnd + 4, qtype)
+      null -> return blocked(q, qEnd + 4, qtype, ttl = 5) // still checking: ask again in 5 s
+      false -> {}
+    }
     Policy.safe[host]?.let { safeHost ->
       val up = vpn.exchange(query(safeHost, qtype))
       return withAnswers(q, qEnd + 4, records(up).filter { it.first == 1 || it.first == 28 })
@@ -207,16 +217,16 @@ object Dns {
   }
 
   /** A → 0.0.0.0, AAAA → ::, anything else → NXDOMAIN. */
-  private fun blocked(q: ByteArray, qLen: Int, qtype: Int): ByteArray = when (qtype) {
-    1 -> withAnswers(q, qLen, listOf(1 to ByteArray(4)))
-    28 -> withAnswers(q, qLen, listOf(28 to ByteArray(16)))
+  private fun blocked(q: ByteArray, qLen: Int, qtype: Int, ttl: Int = 60): ByteArray = when (qtype) {
+    1 -> withAnswers(q, qLen, listOf(1 to ByteArray(4)), ttl)
+    28 -> withAnswers(q, qLen, listOf(28 to ByteArray(16)), ttl)
     else -> header(q, qLen, 3, 0).let { it.array().copyOf(it.position()) }
   }
 
-  private fun withAnswers(q: ByteArray, qLen: Int, recs: List<Pair<Int, ByteArray>>): ByteArray {
+  private fun withAnswers(q: ByteArray, qLen: Int, recs: List<Pair<Int, ByteArray>>, ttl: Int = 60): ByteArray {
     val b = header(q, qLen, 0, recs.size)
     for ((type, data) in recs) {
-      b.putShort(0xC00C.toShort()).putShort(type.toShort()).putShort(1).putInt(60).putShort(data.size.toShort()).put(data)
+      b.putShort(0xC00C.toShort()).putShort(type.toShort()).putShort(1).putInt(ttl).putShort(data.size.toShort()).put(data)
     }
     return b.array().copyOf(b.position())
   }
@@ -241,5 +251,53 @@ object Dns {
       i += 10 + len
     }
     return out
+  }
+}
+
+/**
+ * Free-host page check. Ads link to new addresses on free hosts (abc123.vercel.app), which no
+ * list knows. Before such a subdomain resolves, the phone gets its home page and runs pageHit()
+ * on the raw HTML. The request comes from the phone itself (Nikao is outside its own VPN), so
+ * the site sees a real phone on a real network, not a data center.
+ * Limits: DNS has only the host, so a clean home page with a bad path passes; a page that shows
+ * its words only to traffic from Instagram passes.
+ */
+object PageCheck {
+  private const val WAIT_MS = 2_500L
+  private const val UA = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36"
+  // ponytail: in memory, so verdicts go when the VPN restarts; persist them if the first-visit wait shows up.
+  private val verdicts = ConcurrentHashMap<String, Boolean>()
+  private val pending = ConcurrentHashMap<String, Future<Boolean?>>()
+  private val pool = Executors.newFixedThreadPool(4)
+
+  fun watched(host: String) = Policy.pageWords != null && !domainIn(host, Policy.allowDomains) && Policy.pageHosts.any { host.endsWith(".$it") }
+
+  /** true = explicit, false = clean or not reachable, null = still checking after [WAIT_MS]. */
+  fun verdict(host: String): Boolean? {
+    verdicts[host]?.let { return it }
+    val f = pending.computeIfAbsent(host) { pool.submit(Callable { fetch(host)?.let { html -> Policy.pageWords?.let { pageHit(html, it, Policy.pageMin) } != null } }) }
+    val v = try { f.get(WAIT_MS, TimeUnit.MILLISECONDS) } catch (_: TimeoutException) { return null } catch (_: Exception) { null }
+    pending.remove(host, f)
+    if (v != null) { if (verdicts.size > 5_000) verdicts.clear(); verdicts[host] = v }
+    return v ?: false // not reachable: the page can't load either, and the next query checks again
+  }
+
+  /** The home page's HTML (first 512 KB); "" for an error page; null when the site is not reachable. */
+  private fun fetch(host: String): String? = try {
+    val c = URL("https://$host/").openConnection() as HttpURLConnection
+    c.connectTimeout = 4000
+    c.readTimeout = 4000
+    c.setRequestProperty("User-Agent", UA)
+    c.setRequestProperty("Accept", "text/html")
+    if (c.responseCode !in 200..299) "" else c.inputStream.use { String(it.readNBytesCompat(512 * 1024), Charsets.UTF_8) }
+  } catch (_: Exception) {
+    null
+  }
+
+  private fun java.io.InputStream.readNBytesCompat(max: Int): ByteArray {
+    val out = java.io.ByteArrayOutputStream()
+    val buf = ByteArray(8192)
+    while (out.size() < max) { val n = read(buf, 0, minOf(buf.size, max - out.size())); if (n < 0) break; out.write(buf, 0, n) }
+    return out.toByteArray()
   }
 }

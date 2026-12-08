@@ -80,6 +80,10 @@ object Policy {
   @Volatile var shorts: Map<String, List<String>> = emptyMap(); private set
   @Volatile var privateMarkers: Map<String, List<String>> = emptyMap(); private set
   @Volatile var privateAlways: Set<String> = emptySet(); private set
+  /** Free-host page check (lists.js ANDROID_GUARD.pageCheck): hosts whose subdomains are checked, the words, how many. */
+  @Volatile var pageHosts: List<String> = emptyList(); private set
+  @Volatile var pageWords: Regex? = null; private set
+  @Volatile var pageMin = 2; private set
   /** Markers of private tabs to close (the image filter cannot see them). */
   @Volatile var blockPrivate: List<String> = emptyList(); private set
   /** "Block this" tile adds, enforced at once and merged into the policy by the app later. */
@@ -130,6 +134,11 @@ object Policy {
         privateMarkers = g.optJSONObject("privateMarkers").lists()
         privateAlways = g.optJSONArray("privateAlways").list { it as String }.toHashSet()
         blockPrivate = g.optJSONArray("blockPrivate").list { it as String }
+        g.optJSONObject("pageCheck")?.let { pc ->
+          pageHosts = pc.optJSONArray("hosts").list { it as String }
+          pageWords = pageWordsRegex(pc.optJSONArray("words").list { it as String })
+          pageMin = pc.optInt("min", 2)
+        }
       }
       browsers = o.optJSONObject("browsers")?.let { b -> b.keys().asSequence().associateWith { k -> b.getJSONArray(k).list { it as String } } } ?: emptyMap()
       loadedAt = f.lastModified()
@@ -171,13 +180,15 @@ object Policy {
   fun matchUrl(url: String, now: Long, usage: Map<String, Int>): Hit? {
     val key = urlKey(url)
     val host = key.split('/', '?', '#', ':')[0]
-    val text = normText(key)
+    val text = normText(urlKey(dropTokens(url)))
+    val freeOfKeywords = KEYWORD_FREE_HOSTS.any { if ('/' in it) key.startsWith(it) else host == it }
     if (domainIn(host, quickDomains)) return quickHit.copy(why = host)
     for (r in rules) {
       if (!r.active(now, usage) || allowed(r, host, key)) continue
       if (r.blockAll) return Hit(r.id, r.name, "Whole internet blocked")
       if (domainIn(host, r.domains)) return Hit(r.id, r.name, host)
       if (r.url?.matcher(key)?.find() == true) return Hit(r.id, r.name, "Blocked page")
+      if (freeOfKeywords) continue
       r.textHit(text)?.let { return Hit(r.id, r.name, "Keyword \"$it\"") }
     }
     return null
@@ -246,7 +257,35 @@ private fun pattern(src: String?): Pattern? = if (src.isNullOrEmpty()) null else
   android.util.Log.e("Nikao", "bad pattern $src", e); null
 }
 
+// ponytail: copy of lists.js KEYWORD_FREE_HOSTS; send it with the catalog if it starts to change.
+/** Sign-in pages: long random tokens, never adult content. Keywords don't apply there (engine.js matchUrl). */
+val KEYWORD_FREE_HOSTS = listOf(
+  "accounts.google.com", "accounts.youtube.com", "myaccount.google.com", "login.microsoftonline.com", "login.live.com",
+  "login.microsoft.com", "appleid.apple.com", "idmsa.apple.com", "login.yahoo.com", "auth.openai.com", "id.atlassian.com",
+  "login.salesforce.com", "github.com/login", "github.com/sessions",
+)
+private val TOKEN = Regex("[A-Za-z0-9]{16,}")
+private val QUERY_PART = Regex("([?&;])([^=&#]*)=([^&#]*)")
+private val SEARCH_PARAMS = setOf("q", "query", "p", "search", "search_query", "text", "wd", "k", "keyword", "keywords", "term")
+/** engine.js dropTokens: blanks random tokens (mixed case and digits) in query values, never the path or a search parameter. */
+fun dropTokens(url: String) = QUERY_PART.replace(url) { m ->
+  val (sep, name, value) = m.destructured
+  if (name.lowercase() in SEARCH_PARAMS) m.value
+  else sep + name + "=" + TOKEN.replace(value) { t -> val v = t.value; if (v.any { it.isLowerCase() } && v.any { it.isUpperCase() } && v.any { it.isDigit() }) " " else v }
+}
+
 fun urlKey(url: String) = url.trim().lowercase().replace(Regex("^https?://"), "").removePrefix("www.")
+
+/** Same regex as pageHit() in engine.js: any of the words, as a whole word. */
+fun pageWordsRegex(words: List<String>): Regex? =
+  if (words.isEmpty()) null else Regex("(?<![\\p{L}\\p{N}])(" + words.joinToString("|") { Regex.escape(it) } + ")(?![\\p{L}\\p{N}])")
+
+/** Same as pageHit() in engine.js: the different words found in the raw HTML, when at least [min], else null. */
+fun pageHit(html: String, words: Regex, min: Int): Set<String>? {
+  val t = java.text.Normalizer.normalize(html.take(512 * 1024).lowercase(), java.text.Normalizer.Form.NFKD).replace(Regex("[\\u0300-\\u036f]"), "")
+  val found = words.findAll(t).map { it.groupValues[1] }.toSet()
+  return if (found.size >= min) found else null
+}
 
 fun normText(s: String): String {
   val t = s.lowercase().replace('+', ' ')

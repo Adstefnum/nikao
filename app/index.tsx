@@ -10,7 +10,7 @@ import { when } from '@/services/format';
 import { palette, radius, space, type } from '@/constants/theme';
 import { ruleActive, compile } from '@/shared/engine.js';
 import { store, Settings } from '@/services/store';
-import { load, save } from '@/services/policy';
+import { lastTry, load, save } from '@/services/policy';
 import { HOSTED, DEVICE_ONLY_NOTE } from '@/services/hosted';
 import { isWatching } from '@/services/partner';
 import { panic } from '@/services/session';
@@ -22,6 +22,7 @@ export default function Home() {
   const { policy, modal, loadError } = usePolicy();
   const [tries, setTries] = useState<number | null>(null); // iPhone: today's count is all the shield keeps
   const [events, setEvents] = useState<Event[]>([]);
+  const [shared, setShared] = useState<number | null>(null); // the relay's newest try across all devices
   const { height } = useWindowDimensions(); // a short phone gets a smaller emblem, so the list under it keeps its room
   const [hint, setHint] = useState(0); // taps on the panic button; each one shows the hint again for a moment
   useEffect(() => { if (!hint) return; const t = setTimeout(() => setHint(0), 2500); return () => clearTimeout(t); }, [hint]);
@@ -37,6 +38,7 @@ export default function Home() {
         const [settings, session, watching] = await Promise.all([store.settings(), store.session(), isWatching()]);
         if (ios) setTries(JSON.parse(NikaoLock.triesToday()).today ?? 0); // counted by the shield (Screen Time builds)
         else blocked().then(setEvents, () => {});
+        lastTry().then(setShared, () => setShared(null)); // ponytail: offline falls back to this device's own log
         // iOS: the Safari blocker stands in for Android's blocker service, the DNS profile for its VPN.
         const [dns, safari] = ios ? await Promise.all([NikaoLock.dnsStatus(), NikaoLock.isContentBlockerOn()]).catch(() => [{ enabled: false }, false] as const) : [null, false];
         const off = android ? !(NikaoLock.isServiceEnabled() && NikaoLock.isBatteryUnrestricted() && NikaoLock.isVpnOn()) : ios && !(dns?.enabled && safari);
@@ -76,8 +78,10 @@ export default function Home() {
   // The emblem opens protection setup (the partner lives there too).
   const fix = android || ios ? () => router.push('/protection') : undefined;
 
-  // The figure: time since the last blocked try. Before the first try (and on iPhone) a count stands in.
-  const last = events.reduce((m, e) => Math.max(m, e.t), 0);
+  // The figure: time since the last blocked try on any device. Before the first try a count stands in.
+  // The relay's value wins (all devices, iPhone included). This device's log only when the relay can't be reached
+  // or has no try yet (it keeps them from Dec 2026 on).
+  const last = shared || events.reduce((m, e) => Math.max(m, e.t), 0);
   const figure: [string | number, string][] = last ? clean(now - last) : tries !== null ? [[tries, tries === 1 ? ' try' : ' tries']] : [[liveCount, liveCount === 1 ? ' block' : ' blocks']];
   // Rule names and counts only, as on Insights.
   const top = Object.entries(events.filter((e) => e.t >= now - 7 * 86_400_000).reduce<Record<string, number>>((m, e) => ((m[e.rule] = (m[e.rule] ?? 0) + 1), m), {})).sort((a, b) => b[1] - a[1]).slice(0, 5);
