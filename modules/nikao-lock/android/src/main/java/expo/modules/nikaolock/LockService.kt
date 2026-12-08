@@ -238,7 +238,8 @@ class LockService : AccessibilityService() {
       }
       AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED -> {
         val typed = event.text?.joinToString(" ")?.trim().orEmpty()
-        checkTyped(pkg, event.source, typed, now, usage)
+        // Searches only: a message, a note or a work form with a word in it is not a search.
+        if (searchField(event.source)) checkTyped(pkg, event.source, typed, now, usage)
       }
     }
   }
@@ -253,6 +254,8 @@ class LockService : AccessibilityService() {
     try { checkContent(pkg, now, usage) } catch (e: Exception) { android.util.Log.e("Nikao", "trailing", e) }
   }
 
+  private val SEARCH_FIELD = Regex("search|query|url_bar|omnibox|address|SearchView", RegexOption.IGNORE_CASE)
+
   private fun checkContent(pkg: String, now: Long, usage: Map<String, Int>) {
     lastContentCheck = now
     // Apps that open through a splash/trampoline bring their real window up after the first block.
@@ -264,6 +267,12 @@ class LockService : AccessibilityService() {
     else if (Policy.guardInstalls && guardInstall(pkg)) return
     else if (Policy.strict && pkg in SETTINGS && guarded()) blockStrict()
     if (pkg in Policy.browsers || pkg in Policy.feedApps) imageGuard?.onScreen(pkg)
+  }
+
+  /** A search box: its id, hint or class says search, query or address bar (web inputs give their placeholder as hint). */
+  private fun searchField(n: AccessibilityNodeInfo?): Boolean {
+    n ?: return false
+    return listOf(n.viewIdResourceName, if (android.os.Build.VERSION.SDK_INT >= 26) n.hintText else null, n.className, n.contentDescription).any { SEARCH_FIELD.containsMatchIn(it?.toString().orEmpty()) }
   }
 
   /** Blocked keyword typed into a search box: clear the box so it can't be submitted, then show why. */

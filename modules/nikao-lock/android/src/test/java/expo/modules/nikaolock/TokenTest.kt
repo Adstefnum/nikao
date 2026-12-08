@@ -1,25 +1,26 @@
 package expo.modules.nikaolock
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Same cases as the token test in shared/engine.test.js. */
+/** Same cases as the keyword test in shared/engine.test.js: searches only, never an ordinary page. */
 class TokenTest {
-  private fun words(url: String) = normText(urlKey(dropTokens(url)))
-
-  @Test fun randomTokensInQueryValuesAreDropped() {
-    assertFalse("jizz" in words("https://mail.example.com/u/0?token=AFQjCNHjizz8Kq2LmP0xYz"))
+  @Test fun ordinaryPagesAreNotSearches() {
+    assertEquals("", searchText("https://trello.com/c/AbC123xy/42-couples-retreat-booty-camp-planning"))
+    assertEquals("", searchText("https://mail.example.com/u/0?token=AFQjCNHjizz8Kq2LmP0xYz"))
   }
 
-  @Test fun slugsAndSearchesStay() {
-    assertTrue("jizz" in words("https://example.com/free-jizz-videos"))
-    assertTrue("jizz" in words("https://www.google.com/search?q=jizz"))
-    assertTrue("jizz" in words("https://www.google.com/search?q=JizzVideos2024Free"))
-    assertTrue("jizz" in words("https://example.com/v/JizzVideos2024Free"))
+  @Test fun searchesAreFound() {
+    assertTrue("jizz" in searchText("https://www.google.com/search?q=jizz&hl=en"))
+    assertTrue("hot+nude" in searchText("https://www.youtube.com/results?search_query=hot+nude"))
+    assertTrue("jizz" in searchText("https://example.com/search/jizz"))
+    assertFalse("en" in searchText("https://www.google.com/search?q=x&hl=en").split(" "))
   }
 
-  @Test fun signInHostsAreListed() {
-    assertTrue("accounts.google.com" in KEYWORD_FREE_HOSTS)
+  @Test fun communityHosts() {
+    assertTrue(domainIn("www.reddit.com", COMMUNITY_HOSTS))
+    assertFalse(domainIn("trello.com", COMMUNITY_HOSTS))
   }
 }

@@ -12,7 +12,7 @@ import java.util.Locale
  * package per day feeds the Insights screen and the usage-limit (allowance) rules.
  * Block history keeps only when and which rule, never the site or app: there is
  * nothing for someone opening the phone to read. Each try also goes to the synced
- * account (rule name only) for the partner's digest and the daily-try alert.
+ * account (rule name, and a blocked website's host) for the partner's digest and the daily-try alert.
  */
 object Tracker {
   private const val PREFS = "nikao_tracker"
@@ -94,7 +94,7 @@ object Tracker {
       root.put("events", ev)
     }
     if (count && countTry(ctx, now)) {
-      queueTry(ctx, hit.name, now)
+      queueTry(ctx, hit.name, siteOf(what), now)
       sendTries(ctx)
     }
   }
@@ -141,12 +141,16 @@ object Tracker {
 
   private val net = java.util.concurrent.Executors.newSingleThreadExecutor()
 
+  /** The host of a blocked web address ("trello.com/c/…" → "trello.com"), else "" (an app's name stays on the phone). */
+  private fun siteOf(what: String): String =
+    what.substringBefore('/').substringBefore('?').lowercase().takeIf { Regex("^[a-z0-9-]+(\\.[a-z0-9-]+)+$").matches(it) }.orEmpty()
+
   @Synchronized
-  private fun queueTry(ctx: Context, rule: String, at: Long) {
+  private fun queueTry(ctx: Context, rule: String, site: String, at: Long) {
     val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     if (p.getString("id", null) == null) return // no account: the local count is all there is
     val q = JSONArray(p.getString("pending", "[]"))
-    q.put(JSONObject().put("rule", rule).put("day", day(at)).put("at", at))
+    q.put(JSONObject().put("rule", rule).put("site", site).put("day", day(at)).put("at", at))
     while (q.length() > 50) q.remove(0)
     p.edit().putString("pending", q.toString()).apply()
   }

@@ -30,6 +30,8 @@ class Rule(o: JSONObject) {
   /** Exception phrases removed from the text before the keyword check ("chicken breasts"). */
   val except = pattern(o.optString("except"))
   val title = pattern(o.optString("title"))
+  /** Guards ("safe=off", ".apk") check the whole URL; other keywords only a search (engine.js wholeUrl). */
+  val wholeUrl = o.optBoolean("wholeUrl")
   val apps: Set<String> = o.optJSONArray("apps").list { (it as String).lowercase() }.toHashSet()
   val allowDomains: Set<String> = o.optJSONArray("allowDomains").list { it as String }.toHashSet()
   val allowUrl = pattern(o.optString("allowUrl"))
@@ -180,7 +182,9 @@ object Policy {
   fun matchUrl(url: String, now: Long, usage: Map<String, Int>): Hit? {
     val key = urlKey(url)
     val host = key.split('/', '?', '#', ':')[0]
-    val text = normText(urlKey(dropTokens(url)))
+    val search = normText("$host ${searchText(url)}")
+    val whole = normText(key)
+    val community = domainIn(host, COMMUNITY_HOSTS)
     val freeOfKeywords = KEYWORD_FREE_HOSTS.any { if ('/' in it) key.startsWith(it) else host == it }
     if (domainIn(host, quickDomains)) return quickHit.copy(why = host)
     for (r in rules) {
@@ -189,7 +193,7 @@ object Policy {
       if (domainIn(host, r.domains)) return Hit(r.id, r.name, host)
       if (r.url?.matcher(key)?.find() == true) return Hit(r.id, r.name, "Blocked page")
       if (freeOfKeywords) continue
-      r.textHit(text)?.let { return Hit(r.id, r.name, "Keyword \"$it\"") }
+      r.textHit(if (r.wholeUrl || community) whole else search)?.let { return Hit(r.id, r.name, "Keyword \"$it\"") }
     }
     return null
   }
@@ -264,15 +268,16 @@ val KEYWORD_FREE_HOSTS = listOf(
   "login.microsoft.com", "appleid.apple.com", "idmsa.apple.com", "login.yahoo.com", "auth.openai.com", "id.atlassian.com",
   "login.salesforce.com", "github.com/login", "github.com/sessions",
 )
-private val TOKEN = Regex("[A-Za-z0-9]{16,}")
-private val QUERY_PART = Regex("([?&;])([^=&#]*)=([^&#]*)")
+// ponytail: copy of lists.js COMMUNITY_HOSTS; send it with the catalog if it starts to change.
+/** Sites where a path names a community ("reddit.com/r/<sub>"): keywords check the whole address there. */
+val COMMUNITY_HOSTS = setOf("reddit.com", "redd.it", "x.com", "twitter.com", "tumblr.com", "t.me", "telegram.me")
 private val SEARCH_PARAMS = setOf("q", "query", "p", "search", "search_query", "text", "wd", "k", "keyword", "keywords", "term")
-/** engine.js dropTokens: blanks random tokens (mixed case and digits) in query values, never the path or a search parameter. */
-fun dropTokens(url: String) = QUERY_PART.replace(url) { m ->
-  val (sep, name, value) = m.destructured
-  if (name.lowercase() in SEARCH_PARAMS) m.value
-  else sep + name + "=" + TOKEN.replace(value) { t -> val v = t.value; if (v.any { it.isLowerCase() } && v.any { it.isUpperCase() } && v.any { it.isDigit() }) " " else v }
-}
+private val QUERY_PART = Regex("[?&#;]([^=&#;]*)=([^&#;]*)")
+private val SEARCH_PATH = Regex("/search/([^?#]*)", RegexOption.IGNORE_CASE)
+/** engine.js searchText: what a URL searches for. A word in an ordinary page's path or a token is not a search. */
+fun searchText(url: String): String =
+  (QUERY_PART.findAll(url).filter { it.groupValues[1].lowercase() in SEARCH_PARAMS }.map { it.groupValues[2] } +
+    listOfNotNull(SEARCH_PATH.find(url)?.groupValues?.get(1))).joinToString(" ")
 
 fun urlKey(url: String) = url.trim().lowercase().replace(Regex("^https?://"), "").removePrefix("www.")
 

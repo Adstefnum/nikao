@@ -278,6 +278,8 @@ final class Blocker {
 
   /// WebKit content-blocker JSON from the compiled policy: blocked domains (with
   /// subdomains) and keyword hits in the page address, including search queries.
+  // ponytail: copy of lists.js COMMUNITY_HOSTS; send it with the catalog if it starts to change.
+  static let communityHosts = ["reddit.com", "redd.it", "x.com", "twitter.com", "tumblr.com", "t.me", "telegram.me"]
   static let keywordFreeHosts = [
     "accounts.google.com", "accounts.youtube.com", "myaccount.google.com", "login.microsoftonline.com", "login.live.com",
     "login.microsoft.com", "appleid.apple.com", "idmsa.apple.com", "login.yahoo.com", "auth.openai.com", "id.atlassian.com",
@@ -288,29 +290,44 @@ final class Blocker {
     var out: [[String: Any]] = []
     var domains: [String] = []
     var seen = Set<String>()
-    var terms = Set<String>()
-    var words = Set<String>()
+    // Guards ("safe=off", ".apk") check the whole address; other keywords only a search (engine.js searchText).
+    var terms = Set<String>(), words = Set<String>(), wholeTerms = Set<String>(), wholeWords = Set<String>()
     for r in rules where (r["blockAll"] as? Bool) != true {
       for dom in r["domains"] as? [String] ?? [] where seen.insert(dom).inserted { domains.append(dom) }
+      let whole = (r["wholeUrl"] as? Bool) == true
       for t in splitAlternation(r["text"] as? String ?? "") {
         // "\bntr\b" as a substring hits "flowEntry" in a Google sign-in address.
         if t.count > 4, t.hasPrefix("\\b"), t.hasSuffix("\\b") {
-          if let f = webkitFilter(String(t.dropFirst(2).dropLast(2))) { words.insert(f) }
-        } else if let f = webkitFilter(t) { terms.insert(f) }
+          if let f = webkitFilter(String(t.dropFirst(2).dropLast(2))) { if whole { wholeWords.insert(f) } else { words.insert(f) } }
+        } else if let f = webkitFilter(t) { if whole { wholeTerms.insert(f) } else { terms.insert(f) } }
       }
     }
     for chunk in stride(from: 0, to: min(domains.count, maxSafariDomains), by: 500) {
       let part = domains[chunk ..< min(chunk + 500, domains.count)].map { "*" + $0 }
       out.append(["trigger": ["url-filter": ".*", "if-domain": part], "action": ["type": "block"]])
     }
-    for t in terms.sorted() {
-      out.append(["trigger": ["url-filter": t, "url-filter-is-case-sensitive": false, "resource-type": ["document"]], "action": ["type": "block"]])
+    func block(_ f: String, _ domains: [String]? = nil) {
+      var trigger: [String: Any] = ["url-filter": f, "url-filter-is-case-sensitive": false, "resource-type": ["document"]]
+      if let domains { trigger["if-domain"] = domains }
+      out.append(["trigger": trigger, "action": ["type": "block"]])
     }
+    // A search: the query part or a "/search/" path. Community sites ("reddit.com/r/<sub>"): the whole address.
+    let inSearch = ["[?&#][^&#]*", "/search/[^?]*"]
+    let community = communityHosts.map { "*" + $0 }
+    for t in terms.sorted() {
+      for p in inSearch { block(p + t) }
+      block(t, community)
+    }
+    for t in wholeTerms.sorted() { block(t) }
     // Whole-word terms: WebKit has no "\b", so a letter or digit may not touch the word on either side.
     for t in words.sorted() {
       for f in ["\(wordEdge)\(t)\(wordEdge)", "\(wordEdge)\(t)$"] {
-        out.append(["trigger": ["url-filter": f, "url-filter-is-case-sensitive": false, "resource-type": ["document"]], "action": ["type": "block"]])
+        for p in inSearch { block(p + f) }
+        block(f, community)
       }
+    }
+    for t in wholeWords.sorted() {
+      for f in ["\(wordEdge)\(t)\(wordEdge)", "\(wordEdge)\(t)$"] { block(f) }
     }
     // Sign-in pages carry long random tokens that can spell a keyword ("jizz" in an accounts.google.com address).
     // ponytail: copy of lists.js KEYWORD_FREE_HOSTS (hosts only); send it with the catalog if it starts to change.
