@@ -266,7 +266,9 @@ object PageCheck {
   private const val WAIT_MS = 2_500L
   private const val UA = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36"
   // ponytail: in memory, so verdicts go when the VPN restarts; persist them if the first-visit wait shows up.
-  private val verdicts = ConcurrentHashMap<String, Boolean>()
+  // host → (explicit, when): explicit stays; clean is checked again after [CLEAN_MS] (a site can change its page).
+  private val verdicts = ConcurrentHashMap<String, Pair<Boolean, Long>>()
+  private const val CLEAN_MS = 3_600_000L
   private val pending = ConcurrentHashMap<String, Future<Boolean?>>()
   private val pool = Executors.newFixedThreadPool(4)
 
@@ -274,22 +276,22 @@ object PageCheck {
 
   /** true = explicit, false = clean or not reachable, null = still checking after [WAIT_MS]. */
   fun verdict(host: String): Boolean? {
-    verdicts[host]?.let { return it }
+    verdicts[host]?.let { (bad, at) -> if (bad || System.currentTimeMillis() - at < CLEAN_MS) return bad }
     val f = pending.computeIfAbsent(host) { pool.submit(Callable { fetch(host)?.let { html -> Policy.pageWords?.let { pageHit(html, it, Policy.pageMin) } != null } }) }
     val v = try { f.get(WAIT_MS, TimeUnit.MILLISECONDS) } catch (_: TimeoutException) { return null } catch (_: Exception) { null }
     pending.remove(host, f)
-    if (v != null) { if (verdicts.size > 5_000) verdicts.clear(); verdicts[host] = v }
+    if (v != null) { if (verdicts.size > 5_000) verdicts.clear(); verdicts[host] = v to System.currentTimeMillis() }
     return v ?: false // not reachable: the page can't load either, and the next query checks again
   }
 
-  /** The home page's HTML (first 512 KB); "" for an error page; null when the site is not reachable. */
+  /** The home page's HTML (first 512 KB); null for an error page or an unreachable site (not stored: checked again next time). */
   private fun fetch(host: String): String? = try {
     val c = URL("https://$host/").openConnection() as HttpURLConnection
     c.connectTimeout = 4000
     c.readTimeout = 4000
     c.setRequestProperty("User-Agent", UA)
     c.setRequestProperty("Accept", "text/html")
-    if (c.responseCode !in 200..299) "" else c.inputStream.use { String(it.readNBytesCompat(512 * 1024), Charsets.UTF_8) }
+    if (c.responseCode !in 200..299) null else c.inputStream.use { String(it.readNBytesCompat(512 * 1024), Charsets.UTF_8) }
   } catch (_: Exception) {
     null
   }
