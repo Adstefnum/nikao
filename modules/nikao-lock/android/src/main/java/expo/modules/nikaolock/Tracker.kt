@@ -80,12 +80,13 @@ object Tracker {
 
   /**
    * A block hit. `count` = false for blocks the user adds (the "Block this" tile).
+   * `site` = the blocked website's host (website blocks only), sent for the partner's message.
    * Tries per local day (same rules as shared/tries.js): hits within 60 s of the last
    * counted try are one try. Each counted try goes to the synced account at once
    * (queued while offline); the relay alerts the partner on the 3rd try of the day.
    */
   @Suppress("UNUSED_PARAMETER")
-  fun blocked(ctx: Context, what: String, hit: Hit, count: Boolean = true) {
+  fun blocked(ctx: Context, what: String, hit: Hit, count: Boolean = true, site: String = "") {
     val now = System.currentTimeMillis()
     edit(ctx) { root ->
       val ev = root.optJSONArray("events") ?: JSONArray()
@@ -94,7 +95,7 @@ object Tracker {
       root.put("events", ev)
     }
     if (count && countTry(ctx, now)) {
-      queueTry(ctx, hit.name, siteOf(what), now)
+      queueTry(ctx, hit.name, site, now)
       sendTries(ctx)
     }
   }
@@ -140,10 +141,6 @@ object Tracker {
   }
 
   private val net = java.util.concurrent.Executors.newSingleThreadExecutor()
-
-  /** The host of a blocked web address ("trello.com/c/…" → "trello.com"), else "" (an app's name stays on the phone). */
-  private fun siteOf(what: String): String =
-    what.substringBefore('/').substringBefore('?').lowercase().takeIf { Regex("^[a-z0-9-]+(\\.[a-z0-9-]+)+$").matches(it) }.orEmpty()
 
   @Synchronized
   private fun queueTry(ctx: Context, rule: String, site: String, at: Long) {

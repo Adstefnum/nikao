@@ -16,6 +16,8 @@ class TokenTest {
     assertTrue("jizz" in searchText("https://www.google.com/search?q=jizz&hl=en"))
     assertTrue("hot+nude" in searchText("https://www.youtube.com/results?search_query=hot+nude"))
     assertTrue("jizz" in searchText("https://example.com/search/jizz"))
+    assertTrue("jizz" in searchText("https://www.google.com/search?%71=jizz"))
+    assertTrue("jizz" in searchText("https://www.google.com/search?as_q=jizz"))
     assertFalse("en" in searchText("https://www.google.com/search?q=x&hl=en").split(" "))
   }
 

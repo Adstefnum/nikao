@@ -271,12 +271,14 @@ val KEYWORD_FREE_HOSTS = listOf(
 // ponytail: copy of lists.js COMMUNITY_HOSTS; send it with the catalog if it starts to change.
 /** Sites where a path names a community ("reddit.com/r/<sub>"): keywords check the whole address there. */
 val COMMUNITY_HOSTS = setOf("reddit.com", "redd.it", "x.com", "twitter.com", "tumblr.com", "t.me", "telegram.me")
-private val SEARCH_PARAMS = setOf("q", "query", "p", "search", "search_query", "text", "wd", "k", "keyword", "keywords", "term")
+private val SEARCH_PARAMS = setOf("q", "oq", "as_q", "as_epq", "as_oq", "as_eq", "query", "p", "search", "search_query", "text", "wd", "k", "keyword", "keywords", "term")
 private val QUERY_PART = Regex("[?&#;]([^=&#;]*)=([^&#;]*)")
 private val SEARCH_PATH = Regex("/search/([^?#]*)", RegexOption.IGNORE_CASE)
+/** A parameter name decoded ("%71" is "q" to the server). */
+private fun paramName(n: String) = try { java.net.URLDecoder.decode(n, "UTF-8").lowercase() } catch (_: Exception) { n.lowercase() }
 /** engine.js searchText: what a URL searches for. A word in an ordinary page's path or a token is not a search. */
 fun searchText(url: String): String =
-  (QUERY_PART.findAll(url).filter { it.groupValues[1].lowercase() in SEARCH_PARAMS }.map { it.groupValues[2] } +
+  (QUERY_PART.findAll(url).filter { paramName(it.groupValues[1]) in SEARCH_PARAMS }.map { it.groupValues[2] } +
     listOfNotNull(SEARCH_PATH.find(url)?.groupValues?.get(1))).joinToString(" ")
 
 fun urlKey(url: String) = url.trim().lowercase().replace(Regex("^https?://"), "").removePrefix("www.")

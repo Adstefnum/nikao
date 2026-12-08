@@ -371,7 +371,7 @@ class LockService : AccessibilityService() {
     if (pkg == current) currentUrl = url
     val hit = Policy.matchUrl(url, now, usage) ?: return
     // Back leaves the page; the block screen covers anything still loading.
-    block("url:$url", "Website blocked", urlKey(url).take(80), hit, back = true)
+    block("url:$url", "Website blocked", urlKey(url).take(80), hit, back = true, site = urlKey(url).split('/', '?', '#', ':')[0])
   }
 
   private fun readUrl(ids: List<String>): String? {
@@ -475,14 +475,14 @@ class LockService : AccessibilityService() {
 
   private fun blockApp(pkg: String, hit: Hit) = block("app:$pkg", "App blocked", appLabel(pkg), hit, back = false, home = true)
 
-  private fun block(key: String, title: String, what: String, hit: Hit, back: Boolean, home: Boolean = false) {
+  private fun block(key: String, title: String, what: String, hit: Hit, back: Boolean, home: Boolean = false, site: String = "") {
     val now = System.currentTimeMillis()
     if (key == lastBlockKey && now - lastBlockAt < 1500) return
     lastBlockKey = key
     lastBlockAt = now
     if (back) performGlobalAction(GLOBAL_ACTION_BACK)
     if (home) performGlobalAction(GLOBAL_ACTION_HOME)
-    Tracker.blocked(this, what, hit)
+    Tracker.blocked(this, what, hit, site = site)
     // BACK and HOME land asynchronously. Shown at once, HOME covers the block screen,
     // and a late BACK reaches the block screen itself (its back handler leaves = home).
     if (home || back) handler.postDelayed({ showBlocked(this, title, what, "${hit.name} · ${hit.why}") }, 350)
