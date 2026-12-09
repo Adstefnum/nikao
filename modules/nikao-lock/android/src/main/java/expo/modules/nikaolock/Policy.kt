@@ -271,7 +271,7 @@ val KEYWORD_FREE_HOSTS = listOf(
 // ponytail: copy of lists.js COMMUNITY_HOSTS; send it with the catalog if it starts to change.
 /** Sites where a path names a community ("reddit.com/r/<sub>"): keywords check the whole address there. */
 val COMMUNITY_HOSTS = setOf("reddit.com", "redd.it", "x.com", "twitter.com", "tumblr.com", "t.me", "telegram.me")
-private val SEARCH_PARAMS = setOf("q", "oq", "as_q", "as_epq", "as_oq", "as_eq", "query", "p", "search", "search_query", "text", "wd", "k", "keyword", "keywords", "term")
+private val SEARCH_PARAMS = setOf("q", "oq", "as_q", "as_epq", "as_oq", "as_eq", "query", "p", "search", "search_query", "text", "wd", "k", "keyword", "keywords", "term", "s")
 private val QUERY_PART = Regex("[?&#;]([^=&#;]*)=([^&#;]*)")
 private val SEARCH_PATH = Regex("/search/([^?#]*)", RegexOption.IGNORE_CASE)
 /** A parameter name decoded ("%71" is "q" to the server). */
